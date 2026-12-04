@@ -108,12 +108,7 @@ pub fn list_slots(dir: &Path) -> [Option<GameState>; SLOTS] {
 
 /// The slot played most recently, for Continue.
 pub fn most_recent(slots: &[Option<GameState>; SLOTS]) -> Option<usize> {
-    slots
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| s.as_ref().map(|s| (i, s.saved_at)))
-        .max_by_key(|(_, t)| *t)
-        .map(|(i, _)| i)
+    slots.iter().enumerate().filter_map(|(i, s)| s.as_ref().map(|s| (i, s.saved_at))).max_by_key(|(_, t)| *t).map(|(i, _)| i)
 }
 
 pub fn now() -> u64 {

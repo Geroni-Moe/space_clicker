@@ -26,14 +26,42 @@ pub struct ShipClass {
 }
 
 pub const SHIP_CLASSES: [ShipClass; 9] = [
-    ShipClass { name: "Interceptor", blurb: "Fast twin-blaster escort", base_cost: 15.0, base_dps: 1.6, unlock_sector: 1, key: "interceptor" },
+    ShipClass {
+        name: "Interceptor",
+        blurb: "Fast twin-blaster escort",
+        base_cost: 15.0,
+        base_dps: 1.6,
+        unlock_sector: 1,
+        key: "interceptor",
+    },
     ShipClass { name: "Frigate", blurb: "Rapid pulse batteries", base_cost: 180.0, base_dps: 12.0, unlock_sector: 3, key: "frigate" },
     ShipClass { name: "Destroyer", blurb: "Missile salvos", base_cost: 2.6e3, base_dps: 95.0, unlock_sector: 7, key: "destroyer" },
     ShipClass { name: "Cruiser", blurb: "Plasma lances", base_cost: 4.2e4, base_dps: 800.0, unlock_sector: 13, key: "cruiser" },
-    ShipClass { name: "Battlecruiser", blurb: "Heavy rail turrets", base_cost: 8.0e5, base_dps: 7.2e3, unlock_sector: 20, key: "battlecruiser" },
-    ShipClass { name: "Battleship", blurb: "Siege cannon broadsides", base_cost: 1.8e7, base_dps: 7.0e4, unlock_sector: 30, key: "battleship" },
+    ShipClass {
+        name: "Battlecruiser",
+        blurb: "Heavy rail turrets",
+        base_cost: 8.0e5,
+        base_dps: 7.2e3,
+        unlock_sector: 20,
+        key: "battlecruiser",
+    },
+    ShipClass {
+        name: "Battleship",
+        blurb: "Siege cannon broadsides",
+        base_cost: 1.8e7,
+        base_dps: 7.0e4,
+        unlock_sector: 30,
+        key: "battleship",
+    },
     ShipClass { name: "Carrier", blurb: "Launches strike craft", base_cost: 5.0e8, base_dps: 7.5e5, unlock_sector: 42, key: "carrier" },
-    ShipClass { name: "Dreadnought", blurb: "Spinal beam cannon", base_cost: 1.6e10, base_dps: 8.5e6, unlock_sector: 56, key: "dreadnought" },
+    ShipClass {
+        name: "Dreadnought",
+        blurb: "Spinal beam cannon",
+        base_cost: 1.6e10,
+        base_dps: 8.5e6,
+        unlock_sector: 56,
+        key: "dreadnought",
+    },
     ShipClass { name: "Titan", blurb: "Doomsday emitter", base_cost: 6.0e11, base_dps: 1.0e8, unlock_sector: 72, key: "titan" },
 ];
 
@@ -51,8 +79,22 @@ pub struct LogiClass {
 }
 
 pub const LOGI_CLASSES: [LogiClass; 3] = [
-    LogiClass { name: "Logi Frigate", blurb: "Remote repair beams", base_cost: 200.0, base_rps: 12.0, unlock_sector: 6, key: "logi_frigate" },
-    LogiClass { name: "Logi Cruiser", blurb: "Heavy remote repairs", base_cost: 6.0e4, base_rps: 2.6e3, unlock_sector: 22, key: "logi_cruiser" },
+    LogiClass {
+        name: "Logi Frigate",
+        blurb: "Remote repair beams",
+        base_cost: 200.0,
+        base_rps: 12.0,
+        unlock_sector: 6,
+        key: "logi_frigate",
+    },
+    LogiClass {
+        name: "Logi Cruiser",
+        blurb: "Heavy remote repairs",
+        base_cost: 6.0e4,
+        base_rps: 2.6e3,
+        unlock_sector: 22,
+        key: "logi_cruiser",
+    },
     LogiClass { name: "Force Auxiliary", blurb: "Capital repair hub", base_cost: 1.5e9, base_rps: 2.5e6, unlock_sector: 50, key: "fax" },
 ];
 
@@ -186,8 +228,12 @@ impl System {
             System::Crit => SystemDef { name: "Crit Matrix", base_cost: 120.0, growth: 1.45, max_level: 45, unlock_sector: 2 },
             System::Drones => SystemDef { name: "Drone Bay", base_cost: 900.0, growth: 4.5, max_level: 15, unlock_sector: 5 },
             System::Sync => SystemDef { name: "Fire Control", base_cost: 2.0e4, growth: 7.0, max_level: 25, unlock_sector: 10 },
-            System::Plating => SystemDef { name: "Hull Plating", base_cost: 20.0, growth: SHIP_COST_GROWTH, max_level: u32::MAX, unlock_sector: 2 },
-            System::Repairs => SystemDef { name: "Local Repairs", base_cost: 40.0, growth: SHIP_COST_GROWTH, max_level: u32::MAX, unlock_sector: 3 },
+            System::Plating => {
+                SystemDef { name: "Hull Plating", base_cost: 20.0, growth: SHIP_COST_GROWTH, max_level: u32::MAX, unlock_sector: 2 }
+            }
+            System::Repairs => {
+                SystemDef { name: "Local Repairs", base_cost: 40.0, growth: SHIP_COST_GROWTH, max_level: u32::MAX, unlock_sector: 3 }
+            }
         }
     }
 }
@@ -222,11 +268,19 @@ impl Research {
 
     pub fn def(self) -> ResearchDef {
         match self {
-            Research::Doctrine => ResearchDef { name: "War Doctrine", desc: "+50% all damage", base_cost: 2.0, growth: 1.6, max_level: u32::MAX },
-            Research::Salvage => ResearchDef { name: "Salvage Rights", desc: "+40% credits", base_cost: 2.0, growth: 1.6, max_level: u32::MAX },
+            Research::Doctrine => {
+                ResearchDef { name: "War Doctrine", desc: "+50% all damage", base_cost: 2.0, growth: 1.6, max_level: u32::MAX }
+            }
+            Research::Salvage => {
+                ResearchDef { name: "Salvage Rights", desc: "+40% credits", base_cost: 2.0, growth: 1.6, max_level: u32::MAX }
+            }
             Research::Chrono => ResearchDef { name: "Chrono Anchor", desc: "+3s boss timer", base_cost: 5.0, growth: 2.0, max_level: 10 },
-            Research::Autoloader => ResearchDef { name: "Autoloader", desc: "+2 drone shots/s", base_cost: 4.0, growth: 2.2, max_level: 10 },
-            Research::Momentum => ResearchDef { name: "Jump Momentum", desc: "Start 5 sectors deeper", base_cost: 10.0, growth: 2.5, max_level: 20 },
+            Research::Autoloader => {
+                ResearchDef { name: "Autoloader", desc: "+2 drone shots/s", base_cost: 4.0, growth: 2.2, max_level: 10 }
+            }
+            Research::Momentum => {
+                ResearchDef { name: "Jump Momentum", desc: "Start 5 sectors deeper", base_cost: 10.0, growth: 2.5, max_level: 20 }
+            }
         }
     }
 }
@@ -260,9 +314,15 @@ impl Ability {
 
     pub fn def(self) -> AbilityDef {
         match self {
-            Ability::Overcharge => AbilityDef { name: "Overcharge", desc: "x5 click damage", duration: 20.0, cooldown: 120.0, unlock_sector: 4, mult: 5.0 },
-            Ability::Broadside => AbilityDef { name: "Broadside", desc: "x3 fleet DPS", duration: 20.0, cooldown: 180.0, unlock_sector: 9, mult: 3.0 },
-            Ability::SalvageSweep => AbilityDef { name: "Salvage Sweep", desc: "x3 credits", duration: 30.0, cooldown: 300.0, unlock_sector: 15, mult: 3.0 },
+            Ability::Overcharge => {
+                AbilityDef { name: "Overcharge", desc: "x5 click damage", duration: 20.0, cooldown: 120.0, unlock_sector: 4, mult: 5.0 }
+            }
+            Ability::Broadside => {
+                AbilityDef { name: "Broadside", desc: "x3 fleet DPS", duration: 20.0, cooldown: 180.0, unlock_sector: 9, mult: 3.0 }
+            }
+            Ability::SalvageSweep => {
+                AbilityDef { name: "Salvage Sweep", desc: "x3 credits", duration: 30.0, cooldown: 300.0, unlock_sector: 15, mult: 3.0 }
+            }
         }
     }
 }
@@ -392,10 +452,26 @@ const BOSS_NAMES: [[&str; 4]; 4] = [
     ["Prime Arbiter", "Iron Cardinal", "The Engine-God", "Archon Vel"],
 ];
 const SECTOR_NAMES: [&str; 20] = [
-    "Ashen Reach", "Kepler Drift", "Cinder Gate", "Hollow Verge", "Tidewell", "Morrow Rift",
-    "Glass Expanse", "Ion Narrows", "Brimstone Belt", "Pale Harbor", "Rustline", "Thornfield",
-    "Silent Choir", "Ember Shoals", "Duskmere", "Halo Fringe", "Shatterpoint", "Lumen Deep",
-    "Iron Wake", "Starfall Run",
+    "Ashen Reach",
+    "Kepler Drift",
+    "Cinder Gate",
+    "Hollow Verge",
+    "Tidewell",
+    "Morrow Rift",
+    "Glass Expanse",
+    "Ion Narrows",
+    "Brimstone Belt",
+    "Pale Harbor",
+    "Rustline",
+    "Thornfield",
+    "Silent Choir",
+    "Ember Shoals",
+    "Duskmere",
+    "Halo Fringe",
+    "Shatterpoint",
+    "Lumen Deep",
+    "Iron Wake",
+    "Starfall Run",
 ];
 
 pub fn boss_name(sector: u32) -> &'static str {
@@ -987,7 +1063,13 @@ pub fn fmt(v: f64) -> String {
     let exp = (v.abs().log10() / 3.0).floor() as usize;
     if exp < SUFFIXES.len() {
         let scaled = v / 1000f64.powi(exp as i32);
-        let digits = if scaled.abs() >= 100.0 { 0 } else if scaled.abs() >= 10.0 { 1 } else { 2 };
+        let digits = if scaled.abs() >= 100.0 {
+            0
+        } else if scaled.abs() >= 10.0 {
+            1
+        } else {
+            2
+        };
         format!("{:.*}{}", digits, scaled, SUFFIXES[exp])
     } else {
         let e = v.abs().log10().floor() as i32;
@@ -1361,8 +1443,21 @@ mod tests {
             if verbose && t >= next_report {
                 println!(
                     "{:>7} sector {:>4} wave {:>2} | dps {:>9} hp {:>9} rep {:>9} logi {:>9} | hull {} | fleet {:?} logi {:?} pl {} rp {} dr {} | lost {} | shards {}",
-                    fmt_time(t), g.sector, g.wave, fmt(g.fleet_dps()), fmt(g.flagship_max_hp()), fmt(g.flagship_rep()),
-                    fmt(g.total_logi_rps()), g.hull, g.fleet, g.logi, g.plating, g.repairs, g.drones, lost, fmt(g.shards)
+                    fmt_time(t),
+                    g.sector,
+                    g.wave,
+                    fmt(g.fleet_dps()),
+                    fmt(g.flagship_max_hp()),
+                    fmt(g.flagship_rep()),
+                    fmt(g.total_logi_rps()),
+                    g.hull,
+                    g.fleet,
+                    g.logi,
+                    g.plating,
+                    g.repairs,
+                    g.drones,
+                    lost,
+                    fmt(g.shards)
                 );
                 next_report += if t < 4.0 * 3600.0 { 600.0 } else { 3600.0 };
             }

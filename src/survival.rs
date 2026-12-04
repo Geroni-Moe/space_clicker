@@ -187,7 +187,11 @@ fn apply_hits(
                 sfx.write(Sfx("ship_lost"));
                 let name = if kind < LOGI_BASE { SHIP_CLASSES[kind].name } else { LOGI_CLASSES[kind - LOGI_BASE].name };
                 let left = game.state.hull_level(kind);
-                let sub = if left > 0 { format!("-{levels} levels, {left} left. Rebuy it in the shop") } else { format!("-{levels} levels. The class is gone until you rebuy it") };
+                let sub = if left > 0 {
+                    format!("-{levels} levels, {left} left. Rebuy it in the shop")
+                } else {
+                    format!("-{levels} levels. The class is gone until you rebuy it")
+                };
                 toast.write(Toast::danger(format!("{} LOST", name.to_uppercase()), sub));
             }
             None => {
@@ -314,7 +318,13 @@ fn retreat(
 }
 
 /// Low-hull alarm, and a one-time hint the first time the flagship is in trouble.
-fn alarm(time: Res<Time>, mut alarm: ResMut<Alarm>, ships: Query<&FleetShip>, mut sfx: MessageWriter<Sfx>, mut toast: MessageWriter<Toast>) {
+fn alarm(
+    time: Res<Time>,
+    mut alarm: ResMut<Alarm>,
+    ships: Query<&FleetShip>,
+    mut sfx: MessageWriter<Sfx>,
+    mut toast: MessageWriter<Toast>,
+) {
     let Some(flag) = ships.iter().find(|s| s.class.is_none()) else { return };
     if flag.max_hp <= 0.0 {
         return;
@@ -401,7 +411,10 @@ fn death_sequence(
     let due = if death.timer < 0.05 { 1 } else { 1 + ((death.timer - 0.05) / 0.15) as u32 };
     while death.exploded < due {
         death.exploded += 1;
-        let next = ships.iter().filter(|(_, s)| s.active()).min_by(|a, b| a.1.class.is_some().cmp(&b.1.class.is_some()).then(a.1.pos.x.total_cmp(&b.1.pos.x)));
+        let next = ships
+            .iter()
+            .filter(|(_, s)| s.active())
+            .min_by(|a, b| a.1.class.is_some().cmp(&b.1.class.is_some()).then(a.1.pos.x.total_cmp(&b.1.pos.x)));
         let Some((e, s)) = next else { break };
         if s.class.is_some() {
             explosion(&mut commands, &art, s.pos, s.half.x * 1.4, &mut sfx);

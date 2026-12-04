@@ -11,8 +11,7 @@ pub struct ArtPlugin;
 
 impl Plugin for ArtPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load)
-            .add_systems(Update, finish_loading.run_if(in_state(AppState::Loading)));
+        app.add_systems(Startup, load).add_systems(Update, finish_loading.run_if(in_state(AppState::Loading)));
     }
 }
 
@@ -168,10 +167,36 @@ fn registry() -> Vec<(String, usize)> {
 }
 
 pub const UI_IMAGES: [&str; 30] = [
-    "panel", "header", "button", "button_hover", "button_pressed", "button_disabled", "button_ready", "button_gold",
-    "bar", "icon_credits", "icon_dps", "icon_click", "icon_crit", "icon_drone", "icon_hull", "icon_shard",
-    "icon_boss", "icon_timer", "icon_sync", "icon_overcharge", "icon_broadside", "icon_salvage", "icon_warp",
-    "icon_sound_on", "icon_sound_off", "icon_research", "icon_plating", "icon_repair", "icon_retreat", "icon_menu",
+    "panel",
+    "header",
+    "button",
+    "button_hover",
+    "button_pressed",
+    "button_disabled",
+    "button_ready",
+    "button_gold",
+    "bar",
+    "icon_credits",
+    "icon_dps",
+    "icon_click",
+    "icon_crit",
+    "icon_drone",
+    "icon_hull",
+    "icon_shard",
+    "icon_boss",
+    "icon_timer",
+    "icon_sync",
+    "icon_overcharge",
+    "icon_broadside",
+    "icon_salvage",
+    "icon_warp",
+    "icon_sound_on",
+    "icon_sound_off",
+    "icon_research",
+    "icon_plating",
+    "icon_repair",
+    "icon_retreat",
+    "icon_menu",
 ];
 
 fn load(mut commands: Commands, server: Res<AssetServer>) {

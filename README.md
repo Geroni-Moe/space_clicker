@@ -153,6 +153,8 @@ python3 art/sfx.py   # sound effects -> assets/sfx/*.wav
 ## Tests and balance
 
 ```sh
+cargo fmt                                                    # format (rustfmt.toml; CI runs --check)
+cargo clippy --all-targets -- -D warnings                    # lint, as CI does
 cargo test                                                   # rules, pacing
 cargo test --release simulate_progression -- --ignored --nocapture  # 24h auto-play table
 ```

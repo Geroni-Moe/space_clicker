@@ -278,11 +278,8 @@ fn fire(
     enemies: Query<(Entity, &Transform, &Enemy)>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    let targets: Vec<(Entity, Vec2, Vec2)> = enemies
-        .iter()
-        .filter(|(_, _, e)| e.alive() && e.arrived())
-        .map(|(id, tf, e)| (id, tf.translation.truncate(), e.half))
-        .collect();
+    let targets: Vec<(Entity, Vec2, Vec2)> =
+        enemies.iter().filter(|(_, _, e)| e.alive() && e.arrived()).map(|(id, tf, e)| (id, tf.translation.truncate(), e.half)).collect();
     if targets.is_empty() {
         return;
     }
@@ -310,7 +307,16 @@ fn fire(
             spawn_shot(
                 &mut commands,
                 &art,
-                Shot { kind, from: muzzle + spread, target: Some(target), aim: tpos + aim_off, offset: aim_off, friendly: true, delay: k as f32 * 0.08, damage: 0.0 },
+                Shot {
+                    kind,
+                    from: muzzle + spread,
+                    target: Some(target),
+                    aim: tpos + aim_off,
+                    offset: aim_off,
+                    friendly: true,
+                    delay: k as f32 * 0.08,
+                    damage: 0.0,
+                },
             );
         }
         if !matches!(kind, ShotKind::Beam { .. }) {
@@ -324,4 +330,3 @@ fn fire(
 pub fn flagship_muzzle(ships: &Query<&FleetShip>) -> Option<Vec2> {
     ships.iter().find(|s| s.class.is_none()).map(|s| s.pos + Vec2::new(s.nose - 2.0, 0.0))
 }
-

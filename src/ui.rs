@@ -157,11 +157,7 @@ pub(crate) fn bold(art: &Art, s: impl Into<String>, size: f32, color: Color) -> 
 
 /// Smaller body copy.
 pub(crate) fn body(art: &Art, s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(s),
-        TextFont { font: art.font_body.clone().into(), font_size: FontSize::Px(size), ..default() },
-        TextColor(color),
-    )
+    (Text::new(s), TextFont { font: art.font_body.clone().into(), font_size: FontSize::Px(size), ..default() }, TextColor(color))
 }
 
 pub(crate) fn icon(art: &Art, name: &str, size: f32) -> impl Bundle {
@@ -298,21 +294,47 @@ fn spawn_hud(mut commands: Commands, art: Res<Art>) {
                     });
                 });
             // shards + sound
-            p.spawn(Node { align_items: AlignItems::Center, column_gap: px(12), min_width: px(150), justify_content: JustifyContent::FlexEnd, ..default() })
-                .with_children(|p| {
-                    p.spawn((Node { align_items: AlignItems::Center, column_gap: px(6), ..default() }, ShardBox)).with_children(|p| {
-                        p.spawn(icon(&art, "icon_shard", 24.0));
-                        p.spawn((bold(&art, "", 16.0, PURPLE), Live::Shards));
-                    });
-                    p.spawn(button(&art, Action::Sound, Node { width: px(40), height: px(40), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                        .with_children(|p| {
-                            p.spawn((icon(&art, "icon_sound_on", 24.0), SoundIcon));
-                        });
-                    p.spawn(button(&art, Action::OpenMenu, Node { width: px(40), height: px(40), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                        .with_children(|p| {
-                            p.spawn(icon(&art, "icon_menu", 24.0));
-                        });
+            p.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: px(12),
+                min_width: px(150),
+                justify_content: JustifyContent::FlexEnd,
+                ..default()
+            })
+            .with_children(|p| {
+                p.spawn((Node { align_items: AlignItems::Center, column_gap: px(6), ..default() }, ShardBox)).with_children(|p| {
+                    p.spawn(icon(&art, "icon_shard", 24.0));
+                    p.spawn((bold(&art, "", 16.0, PURPLE), Live::Shards));
                 });
+                p.spawn(button(
+                    &art,
+                    Action::Sound,
+                    Node {
+                        width: px(40),
+                        height: px(40),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                ))
+                .with_children(|p| {
+                    p.spawn((icon(&art, "icon_sound_on", 24.0), SoundIcon));
+                });
+                p.spawn(button(
+                    &art,
+                    Action::OpenMenu,
+                    Node {
+                        width: px(40),
+                        height: px(40),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                ))
+                .with_children(|p| {
+                    p.spawn(icon(&art, "icon_menu", 24.0));
+                });
+            });
         });
 
     // wave / boss bar over the battlefield
@@ -330,17 +352,20 @@ fn spawn_hud(mut commands: Commands, art: Res<Art>) {
             Pickable::IGNORE,
         ))
         .with_children(|p| {
-            p.spawn((Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(4), ..default() }, WaveBar))
-                .with_children(|p| {
-                    p.spawn(Node { column_gap: px(12), align_items: AlignItems::Center, ..default() }).with_children(|p| {
-                        p.spawn((bold(&art, "", 16.0, WHITE), Live::WaveLabel));
-                        p.spawn((bold(&art, "", 16.0, RED), Live::BossTimer));
-                    });
-                    p.spawn((chrome(&art, "bar", 6.0), Node { width: px(360), height: px(14), padding: UiRect::all(px(3)), ..default() }))
-                        .with_children(|p| {
-                            p.spawn((Node { width: percent(100), height: percent(100), ..default() }, BackgroundColor(RED), WaveFill));
-                        });
+            p.spawn((
+                Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(4), ..default() },
+                WaveBar,
+            ))
+            .with_children(|p| {
+                p.spawn(Node { column_gap: px(12), align_items: AlignItems::Center, ..default() }).with_children(|p| {
+                    p.spawn((bold(&art, "", 16.0, WHITE), Live::WaveLabel));
+                    p.spawn((bold(&art, "", 16.0, RED), Live::BossTimer));
                 });
+                p.spawn((chrome(&art, "bar", 6.0), Node { width: px(360), height: px(14), padding: UiRect::all(px(3)), ..default() }))
+                    .with_children(|p| {
+                        p.spawn((Node { width: percent(100), height: percent(100), ..default() }, BackgroundColor(RED), WaveFill));
+                    });
+            });
         });
 
     // ability bar
@@ -358,31 +383,65 @@ fn spawn_hud(mut commands: Commands, art: Res<Art>) {
             },
         ))
         .with_children(|p| {
-            for (a, img) in [(Ability::Overcharge, "icon_overcharge"), (Ability::Broadside, "icon_broadside"), (Ability::SalvageSweep, "icon_salvage")] {
-                p.spawn(button(&art, Action::Ability(a), Node { width: px(52), height: px(52), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                    .with_children(|p| {
-                        p.spawn(icon(&art, img, 32.0));
-                        p.spawn((
-                            Node { position_type: PositionType::Absolute, left: px(4), right: px(4), bottom: px(4), height: percent(0), ..default() },
-                            BackgroundColor(Color::srgba(0.0, 0.0, 0.05, 0.7)),
-                            Shade(a),
-                        ));
-                        p.spawn((
-                            Node { position_type: PositionType::Absolute, right: px(6), bottom: px(3), ..default() },
-                            bold(&art, "", 16.0, WHITE),
-                            Live::AbilityKey(a),
-                        ));
-                    });
-            }
-            p.spawn(button(&art, Action::Retreat, Node { width: px(52), height: px(52), margin: UiRect::left(px(8)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
+            for (a, img) in
+                [(Ability::Overcharge, "icon_overcharge"), (Ability::Broadside, "icon_broadside"), (Ability::SalvageSweep, "icon_salvage")]
+            {
+                p.spawn(button(
+                    &art,
+                    Action::Ability(a),
+                    Node {
+                        width: px(52),
+                        height: px(52),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                ))
                 .with_children(|p| {
-                    p.spawn(icon(&art, "icon_retreat", 32.0));
-                    p.spawn((Node { position_type: PositionType::Absolute, right: px(6), bottom: px(3), ..default() }, bold(&art, "R", 16.0, WHITE)));
+                    p.spawn(icon(&art, img, 32.0));
+                    p.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(4),
+                            right: px(4),
+                            bottom: px(4),
+                            height: percent(0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.05, 0.7)),
+                        Shade(a),
+                    ));
+                    p.spawn((
+                        Node { position_type: PositionType::Absolute, right: px(6), bottom: px(3), ..default() },
+                        bold(&art, "", 16.0, WHITE),
+                        Live::AbilityKey(a),
+                    ));
                 });
-            p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(2), margin: UiRect::left(px(6)), ..default() }).with_children(|p| {
-                p.spawn((body(&art, "", 14.0, WHITE), Live::AbilityTip));
-                p.spawn((body(&art, "", 14.0, GOLD), Live::Effects));
+            }
+            p.spawn(button(
+                &art,
+                Action::Retreat,
+                Node {
+                    width: px(52),
+                    height: px(52),
+                    margin: UiRect::left(px(8)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                p.spawn(icon(&art, "icon_retreat", 32.0));
+                p.spawn((
+                    Node { position_type: PositionType::Absolute, right: px(6), bottom: px(3), ..default() },
+                    bold(&art, "R", 16.0, WHITE),
+                ));
             });
+            p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(2), margin: UiRect::left(px(6)), ..default() })
+                .with_children(|p| {
+                    p.spawn((body(&art, "", 14.0, WHITE), Live::AbilityTip));
+                    p.spawn((body(&art, "", 14.0, GOLD), Live::Effects));
+                });
         });
 
     // flagship hull bar, bottom right of the battlefield
@@ -480,26 +539,52 @@ fn spawn_panel(mut commands: Commands, art: Res<Art>) {
             },
         ))
         .with_children(|p| {
-            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Baseline, ..default() }).with_children(|p| {
-                p.spawn(bold(&art, "VOID ARMADA", 24.0, CYAN));
-                p.spawn((body(&art, "", 14.0, DIM), Live::Faction));
-            });
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Baseline, ..default() }).with_children(
+                |p| {
+                    p.spawn(bold(&art, "VOID ARMADA", 24.0, CYAN));
+                    p.spawn((body(&art, "", 14.0, DIM), Live::Faction));
+                },
+            );
             // tabs
             p.spawn(Node { column_gap: px(6), ..default() }).with_children(|p| {
                 for (i, name) in TABS.iter().enumerate() {
-                    p.spawn(button(&art, Action::Tab(i), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), height: px(40), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                        .with_children(|p| {
-                            p.spawn(label(&art, *name, 16.0, WHITE));
-                        });
+                    p.spawn(button(
+                        &art,
+                        Action::Tab(i),
+                        Node {
+                            flex_grow: 1.0,
+                            flex_basis: px(0),
+                            min_width: px(0),
+                            height: px(40),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|p| {
+                        p.spawn(label(&art, *name, 16.0, WHITE));
+                    });
                 }
             });
             // buy mode
             p.spawn((Node { column_gap: px(6), align_items: AlignItems::Center, ..default() }, BuyRow)).with_children(|p| {
                 for (i, (name, _)) in BUY_MODES.iter().enumerate() {
-                    p.spawn(button(&art, Action::BuyMode(i), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), height: px(32), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                        .with_children(|p| {
-                            p.spawn(label(&art, *name, 16.0, WHITE));
-                        });
+                    p.spawn(button(
+                        &art,
+                        Action::BuyMode(i),
+                        Node {
+                            flex_grow: 1.0,
+                            flex_basis: px(0),
+                            min_width: px(0),
+                            height: px(32),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|p| {
+                        p.spawn(label(&art, *name, 16.0, WHITE));
+                    });
                 }
             });
 
@@ -533,16 +618,25 @@ fn spawn_panel(mut commands: Commands, art: Res<Art>) {
             });
             // research page
             p.spawn((page_node(), Page(TECH_TAB))).with_children(|p| {
-                p.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), margin: UiRect::bottom(px(2)), ..default() }).with_children(|p| {
-                    p.spawn(icon(&art, "icon_shard", 32.0));
-                    p.spawn((body(&art, "", 14.0, PURPLE), Live::ShardInfo));
-                });
+                p.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), margin: UiRect::bottom(px(2)), ..default() })
+                    .with_children(|p| {
+                        p.spawn(icon(&art, "icon_shard", 32.0));
+                        p.spawn((body(&art, "", 14.0, PURPLE), Live::ShardInfo));
+                    });
                 p.spawn((
                     Button,
                     Hovered::default(),
                     Action::Jump,
                     chrome(&art, "button_gold", 12.0),
-                    Node { width: percent(100), height: px(76), padding: UiRect::axes(px(12), px(8)), column_gap: px(12), align_items: AlignItems::Center, margin: UiRect::bottom(px(6)), ..default() },
+                    Node {
+                        width: percent(100),
+                        height: px(76),
+                        padding: UiRect::axes(px(12), px(8)),
+                        column_gap: px(12),
+                        align_items: AlignItems::Center,
+                        margin: UiRect::bottom(px(6)),
+                        ..default()
+                    },
                 ))
                 .with_children(|p| {
                     p.spawn(icon(&art, "icon_warp", 40.0));
@@ -572,27 +666,49 @@ fn row(p: &mut ChildSpawnerCommands, art: &Art, action: Action, ic: RowIcon) {
     p.spawn(button(
         art,
         action,
-        Node { width: percent(100), height: px(62), padding: UiRect::axes(px(10), px(6)), column_gap: px(10), align_items: AlignItems::Center, ..default() },
+        Node {
+            width: percent(100),
+            height: px(62),
+            padding: UiRect::axes(px(10), px(6)),
+            column_gap: px(10),
+            align_items: AlignItems::Center,
+            ..default()
+        },
     ))
     .with_children(|p| {
-        p.spawn(Node { width: px(56), height: px(44), justify_content: JustifyContent::Center, align_items: AlignItems::Center, flex_shrink: 0.0, ..default() })
-            .with_children(|p| match ic {
-                RowIcon::Ui(name) => {
-                    p.spawn(icon(art, name, 32.0));
-                }
-                RowIcon::Ship(kind) => {
-                    p.spawn((art.ui_image("portrait_fleet_tidewall_interceptor"), Node::default(), kind));
-                }
-            });
-        p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), flex_grow: 1.0, min_width: px(0), ..default() }).with_children(|p| {
-            p.spawn((label(art, "", 16.0, WHITE), Live::Row(action, Field::Title)));
-            p.spawn((body(art, "", 14.0, DIM), Live::Row(action, Field::Desc)));
+        p.spawn(Node {
+            width: px(56),
+            height: px(44),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|p| match ic {
+            RowIcon::Ui(name) => {
+                p.spawn(icon(art, name, 32.0));
+            }
+            RowIcon::Ship(kind) => {
+                p.spawn((art.ui_image("portrait_fleet_tidewall_interceptor"), Node::default(), kind));
+            }
         });
-        p.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::FlexEnd, row_gap: px(4), min_width: px(84), flex_shrink: 0.0, ..default() })
+        p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), flex_grow: 1.0, min_width: px(0), ..default() })
             .with_children(|p| {
-                p.spawn((body(art, "", 14.0, CYAN), Live::Row(action, Field::Qty)));
-                p.spawn((bold(art, "", 16.0, GOLD), Live::Row(action, Field::Cost)));
+                p.spawn((label(art, "", 16.0, WHITE), Live::Row(action, Field::Title)));
+                p.spawn((body(art, "", 14.0, DIM), Live::Row(action, Field::Desc)));
             });
+        p.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::FlexEnd,
+            row_gap: px(4),
+            min_width: px(84),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|p| {
+            p.spawn((body(art, "", 14.0, CYAN), Live::Row(action, Field::Qty)));
+            p.spawn((bold(art, "", 16.0, GOLD), Live::Row(action, Field::Cost)));
+        });
     });
 }
 
@@ -645,7 +761,13 @@ fn spawn_modals(mut commands: Commands, art: Res<Art>) {
                     },
                 ))
                 .with_children(|p| {
-                    p.spawn(Node { height: px(110), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() }).with_children(|p| {
+                    p.spawn(Node {
+                        height: px(110),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    })
+                    .with_children(|p| {
                         let name = portrait(&flagship_sheet(race, 3));
                         let size = portrait_size(art.size(&name), Vec2::new(196.0, 100.0));
                         p.spawn((art.ui_image(&name), Node { width: px(size.x), height: px(size.y), ..default() }));
@@ -665,62 +787,121 @@ fn spawn_modals(mut commands: Commands, art: Res<Art>) {
 
     // jump confirmation
     commands.spawn((overlay(), ModalBox(Modal::ConfirmJump))).with_children(|p| {
-        p.spawn((chrome(&art, "panel", 16.0), Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, padding: UiRect::all(px(28)), row_gap: px(16), width: px(500), ..default() }))
-            .with_children(|p| {
-                p.spawn(bold(&art, "INITIATE WARP JUMP?", 16.0, GOLD));
-                p.spawn((body(&art, "", 16.0, WHITE), Live::JumpInfo, TextLayout::justify(Justify::Center)));
-                p.spawn(body(
-                    &art,
-                    "Your credits, fleet and flagship refits are left behind. Shards and research carry over, and you may pick a new faction.",
-                    14.0,
-                    DIM,
-                ));
-                p.spawn(Node { column_gap: px(12), ..default() }).with_children(|p| {
-                    for (a, text) in [(Action::CancelJump, "Stay"), (Action::ConfirmJump, "Jump")] {
-                        p.spawn(button(&art, a, Node { width: px(150), height: px(44), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                            .with_children(|p| {
-                                p.spawn(label(&art, text, 16.0, WHITE));
-                            });
-                    }
-                });
+        p.spawn((
+            chrome(&art, "panel", 16.0),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px(28)),
+                row_gap: px(16),
+                width: px(500),
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            p.spawn(bold(&art, "INITIATE WARP JUMP?", 16.0, GOLD));
+            p.spawn((body(&art, "", 16.0, WHITE), Live::JumpInfo, TextLayout::justify(Justify::Center)));
+            p.spawn(body(
+                &art,
+                "Your credits, fleet and flagship refits are left behind. Shards and research carry over, and you may pick a new faction.",
+                14.0,
+                DIM,
+            ));
+            p.spawn(Node { column_gap: px(12), ..default() }).with_children(|p| {
+                for (a, text) in [(Action::CancelJump, "Stay"), (Action::ConfirmJump, "Jump")] {
+                    p.spawn(button(
+                        &art,
+                        a,
+                        Node {
+                            width: px(150),
+                            height: px(44),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|p| {
+                        p.spawn(label(&art, text, 16.0, WHITE));
+                    });
+                }
             });
+        });
     });
 
     // pause menu
     commands.spawn((overlay(), ModalBox(Modal::Pause))).with_children(|p| {
-        p.spawn((chrome(&art, "panel", 16.0), Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, padding: UiRect::all(px(28)), row_gap: px(12), width: px(360), ..default() }))
-            .with_children(|p| {
-                p.spawn((bold(&art, "PAUSED", 24.0, CYAN), Node { margin: UiRect::bottom(px(8)), ..default() }));
-                for (a, text) in [
-                    (Action::Resume, "Resume"),
-                    (Action::SaveGame, "Save"),
-                    (Action::QuitToTitle, "Save & Quit to Title"),
-                    (Action::ExitGame, "Save & Exit"),
-                ] {
-                    p.spawn(button(&art, a, Node { width: percent(100), height: px(48), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                        .with_children(|p| {
-                            p.spawn(label(&art, text, 16.0, WHITE));
-                        });
-                }
-                p.spawn(Node { margin: UiRect::top(px(4)), ..default() }).with_children(|p| crate::view::display_rows(p, &art));
-                p.spawn((body(&art, "Esc to resume", 14.0, DIM), Node { margin: UiRect::top(px(4)), ..default() }));
-            });
+        p.spawn((
+            chrome(&art, "panel", 16.0),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px(28)),
+                row_gap: px(12),
+                width: px(360),
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            p.spawn((bold(&art, "PAUSED", 24.0, CYAN), Node { margin: UiRect::bottom(px(8)), ..default() }));
+            for (a, text) in [
+                (Action::Resume, "Resume"),
+                (Action::SaveGame, "Save"),
+                (Action::QuitToTitle, "Save & Quit to Title"),
+                (Action::ExitGame, "Save & Exit"),
+            ] {
+                p.spawn(button(
+                    &art,
+                    a,
+                    Node {
+                        width: percent(100),
+                        height: px(48),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                ))
+                .with_children(|p| {
+                    p.spawn(label(&art, text, 16.0, WHITE));
+                });
+            }
+            p.spawn(Node { margin: UiRect::top(px(4)), ..default() }).with_children(|p| crate::view::display_rows(p, &art));
+            p.spawn((body(&art, "Esc to resume", 14.0, DIM), Node { margin: UiRect::top(px(4)), ..default() }));
+        });
     });
 
     // flagship destroyed
     commands.spawn((overlay(), ModalBox(Modal::Death))).with_children(|p| {
-        p.spawn((chrome(&art, "panel", 16.0), Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, padding: UiRect::all(px(28)), row_gap: px(16), width: px(520), ..default() }))
+        p.spawn((
+            chrome(&art, "panel", 16.0),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px(28)),
+                row_gap: px(16),
+                width: px(520),
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            p.spawn(bold(&art, "FLAGSHIP DESTROYED", 24.0, RED));
+            p.spawn((body(&art, "", 16.0, WHITE), Live::DeathText, TextLayout::justify(Justify::Center)));
+            p.spawn(body(&art, "Research and banked shards carry over. Bring logi next time.", 14.0, DIM));
+            p.spawn(button(
+                &art,
+                Action::Restart,
+                Node {
+                    width: px(180),
+                    height: px(44),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ))
             .with_children(|p| {
-                p.spawn(bold(&art, "FLAGSHIP DESTROYED", 24.0, RED));
-                p.spawn((body(&art, "", 16.0, WHITE), Live::DeathText, TextLayout::justify(Justify::Center)));
-                p.spawn(body(&art, "Research and banked shards carry over. Bring logi next time.", 14.0, DIM));
-                p.spawn(button(&art, Action::Restart, Node { width: px(180), height: px(44), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                    .with_children(|p| {
-                        p.spawn(label(&art, "Start over", 16.0, WHITE));
-                    });
+                p.spawn(label(&art, "Start over", 16.0, WHITE));
             });
+        });
     });
-
 }
 
 // ---------------------------------------------------------------------------
@@ -849,8 +1030,20 @@ fn look(action: Action, game: &Game, ui: &UiState) -> Look {
     let want = BUY_MODES[ui.buy].1;
     let afford = |cost: f64, n: u32| if n > 0 && cost <= s.credits { Look::Ready } else { Look::Off };
     match action {
-        Action::Tab(i) => if ui.tab == i { Look::Ready } else { Look::Plain },
-        Action::BuyMode(i) => if ui.buy == i { Look::Ready } else { Look::Plain },
+        Action::Tab(i) => {
+            if ui.tab == i {
+                Look::Ready
+            } else {
+                Look::Plain
+            }
+        }
+        Action::BuyMode(i) => {
+            if ui.buy == i {
+                Look::Ready
+            } else {
+                Look::Plain
+            }
+        }
         Action::System(sys) => {
             if !s.system_unlocked(sys) {
                 return Look::Off;
@@ -876,7 +1069,13 @@ fn look(action: Action, game: &Game, ui: &UiState) -> Look {
             let (n, cost) = s.logi_quote(c, want);
             afford(cost, n)
         }
-        Action::Retreat => if game.in_battle() { Look::Plain } else { Look::Off },
+        Action::Retreat => {
+            if game.in_battle() {
+                Look::Plain
+            } else {
+                Look::Off
+            }
+        }
         Action::Research(r) => match s.research_cost(r) {
             Some(cost) if s.shards >= cost => Look::Ready,
             _ => Look::Off,
@@ -891,8 +1090,20 @@ fn look(action: Action, game: &Game, ui: &UiState) -> Look {
                 Look::Off
             }
         }
-        Action::Jump => if s.jump_reward() > 0.0 { Look::Gold } else { Look::Off },
-        Action::PickRace(r) => if s.jumps > 0 && s.race == r { Look::Ready } else { Look::Plain },
+        Action::Jump => {
+            if s.jump_reward() > 0.0 {
+                Look::Gold
+            } else {
+                Look::Off
+            }
+        }
+        Action::PickRace(r) => {
+            if s.jumps > 0 && s.race == r {
+                Look::Ready
+            } else {
+                Look::Plain
+            }
+        }
         _ => Look::Plain,
     }
 }
@@ -944,13 +1155,11 @@ fn row_text(action: Action, field: Field, game: &Game, ui: &UiState) -> String {
                     System::Plating => format!("Flagship hull {}", fmt(s.flagship_max_hp())),
                     System::Repairs => format!("Flagship repairs {}/s", fmt(s.flagship_rep())),
                 },
-                Field::Qty | Field::Cost if !unlocked || lvl >= d.max_level => {
-                    match field {
-                        Field::Cost if unlocked => "MAX".into(),
-                        Field::Qty if unlocked => format!("Lv {lvl}"),
-                        _ => String::new(),
-                    }
-                }
+                Field::Qty | Field::Cost if !unlocked || lvl >= d.max_level => match field {
+                    Field::Cost if unlocked => "MAX".into(),
+                    Field::Qty if unlocked => format!("Lv {lvl}"),
+                    _ => String::new(),
+                },
                 Field::Qty => format!("Lv {lvl}  +{}", s.system_quote(sys, want).0),
                 Field::Cost => fmt(s.system_quote(sys, want).1.ceil()),
             }
@@ -1065,7 +1274,13 @@ fn live_text(kind: Live, game: &Game, ui: &UiState, snap: &Snapshot) -> String {
             }
         }
         Live::BossTimer => battle.boss_left.map(|t| format!("{:.1}s", t)).unwrap_or_default(),
-        Live::Faction => if s.race_chosen { s.race.def().name.to_string() } else { String::new() },
+        Live::Faction => {
+            if s.race_chosen {
+                s.race.def().name.to_string()
+            } else {
+                String::new()
+            }
+        }
         Live::Effects => {
             let mut parts = vec![];
             for a in Ability::ALL {

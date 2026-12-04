@@ -236,7 +236,13 @@ pub fn display_rows(p: &mut ChildSpawnerCommands, art: &Art) {
                         Hovered::default(),
                         Step(row, dir),
                         chrome(art, "button", 12.0),
-                        Node { width: px(44), height: px(44), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
+                        Node {
+                            width: px(44),
+                            height: px(44),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
                     )
                 };
                 p.spawn(arrow(-1)).with_children(|p| {

@@ -231,7 +231,15 @@ fn rebuild(mut commands: Commands, art: Res<Art>, page: Res<MenuPage>, slots: Re
         MenuRoot,
         DespawnOnExit(AppState::Menu),
     );
-    let tall = |w: f32, h: f32| Node { width: px(w), height: px(h), flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, align_items: AlignItems::Center, row_gap: px(4), ..default() };
+    let tall = |w: f32, h: f32| Node {
+        width: px(w),
+        height: px(h),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        row_gap: px(4),
+        ..default()
+    };
     commands.spawn(root).with_children(|p| match *page {
         MenuPage::Main => {
             p.spawn((bold(&art, "VOID ARMADA", 64.0, CYAN), TextShadow::default()));
@@ -276,28 +284,59 @@ fn rebuild(mut commands: Commands, art: Res<Art>, page: Res<MenuPage>, slots: Re
                     .with_children(|p| slot_card(p, &art, i, slot.as_ref(), mode));
                 }
             });
-            p.spawn(menu_button(&art, MenuAction::Back, Node { width: px(200), height: px(44), margin: UiRect::top(px(16)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                .with_children(|p| {
-                    p.spawn(label(&art, "Back", 16.0, WHITE));
-                });
+            p.spawn(menu_button(
+                &art,
+                MenuAction::Back,
+                Node {
+                    width: px(200),
+                    height: px(44),
+                    margin: UiRect::top(px(16)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                p.spawn(label(&art, "Back", 16.0, WHITE));
+            });
         }
         MenuPage::Confirm(i) => {
-            p.spawn((chrome(&art, "panel", 16.0), Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, padding: UiRect::all(px(28)), row_gap: px(16), width: px(520), ..default() }))
-                .with_children(|p| {
-                    p.spawn(bold(&art, format!("OVERWRITE SLOT {}?", i + 1), 16.0, GOLD));
-                    if let Some(state) = &slots.0[i] {
-                        p.spawn(body(&art, summary(state), 16.0, WHITE));
+            p.spawn((
+                chrome(&art, "panel", 16.0),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::all(px(28)),
+                    row_gap: px(16),
+                    width: px(520),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                p.spawn(bold(&art, format!("OVERWRITE SLOT {}?", i + 1), 16.0, GOLD));
+                if let Some(state) = &slots.0[i] {
+                    p.spawn(body(&art, summary(state), 16.0, WHITE));
+                }
+                p.spawn(body(&art, "That run will be lost, with its shards and research.", 14.0, DIM));
+                p.spawn(Node { column_gap: px(12), ..default() }).with_children(|p| {
+                    for (a, text) in [(MenuAction::Back, "Cancel"), (MenuAction::Overwrite(i), "Overwrite")] {
+                        p.spawn(menu_button(
+                            &art,
+                            a,
+                            Node {
+                                width: px(170),
+                                height: px(44),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|p| {
+                            p.spawn(label(&art, text, 16.0, WHITE));
+                        });
                     }
-                    p.spawn(body(&art, "That run will be lost, with its shards and research.", 14.0, DIM));
-                    p.spawn(Node { column_gap: px(12), ..default() }).with_children(|p| {
-                        for (a, text) in [(MenuAction::Back, "Cancel"), (MenuAction::Overwrite(i), "Overwrite")] {
-                            p.spawn(menu_button(&art, a, Node { width: px(170), height: px(44), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }))
-                                .with_children(|p| {
-                                    p.spawn(label(&art, text, 16.0, WHITE));
-                                });
-                        }
-                    });
                 });
+            });
         }
     });
 }
@@ -313,12 +352,14 @@ fn slot_card(p: &mut ChildSpawnerCommands, art: &Art, i: usize, slot: Option<&Ga
         p.spawn(Node { flex_grow: 1.0, ..default() });
         return;
     };
-    p.spawn(Node { height: px(72), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() }).with_children(|p| {
-        let race = if s.race_chosen { s.race } else { Race::Tidewall };
-        let name = portrait(&flagship_sheet(race, s.hull));
-        let size = portrait_size(art.size(&name), Vec2::new(220.0, 64.0));
-        p.spawn((art.ui_image(&name), Node { width: px(size.x), height: px(size.y), ..default() }));
-    });
+    p.spawn(Node { height: px(72), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() }).with_children(
+        |p| {
+            let race = if s.race_chosen { s.race } else { Race::Tidewall };
+            let name = portrait(&flagship_sheet(race, s.hull));
+            let size = portrait_size(art.size(&name), Vec2::new(220.0, 64.0));
+            p.spawn((art.ui_image(&name), Node { width: px(size.x), height: px(size.y), ..default() }));
+        },
+    );
     p.spawn(label(art, race_name(s), 16.0, WHITE));
     p.spawn(body(art, format!("Sector {}  (deepest {})", s.sector, s.max_sector), 14.0, GOLD));
     p.spawn(body(art, format!("{} shards   {} jumps", fmt(s.shards.floor()), s.jumps), 14.0, PURPLE));

@@ -8,8 +8,8 @@ use crate::art::{Art, enemy_logi_sheet, enemy_sheet};
 use crate::audio::Sfx;
 use crate::economy::{Ability, LOGI_BASE, WAVES_PER_SECTOR, boss_name, faction, flagship_aggro, sector_name, ship_count, wave_enemies};
 use crate::fleet::{FleetShip, flagship_muzzle};
-use crate::survival::{Hit, Regroup};
 use crate::fx::{Anim, Fade, NumberStyle, burst, coins, damage_number, explosion};
+use crate::survival::{Hit, Regroup};
 use crate::ui::Toast;
 use crate::{AppState, Field, Game, MainCamera, Shake, in_battle};
 
@@ -25,17 +25,11 @@ impl Plugin for BattlePlugin {
             .add_systems(OnExit(AppState::Playing), clear_battlefield)
             .add_systems(
                 Update,
-                (
-                    (waves, clicks, drones, fleet_damage, resolve_strikes, enemy_repairs, enemy_fire, ability_keys).chain(),
-                    boss_clock,
-                )
+                ((waves, clicks, drones, fleet_damage, resolve_strikes, enemy_repairs, enemy_fire, ability_keys).chain(), boss_clock)
                     .run_if(in_state(AppState::Playing))
                     .run_if(in_battle),
             )
-            .add_systems(
-                Update,
-                (move_enemies, hp_bars, move_shots, update_beams).run_if(in_state(AppState::Playing)),
-            );
+            .add_systems(Update, (move_enemies, hp_bars, move_shots, update_beams).run_if(in_state(AppState::Playing)));
     }
 }
 
@@ -270,12 +264,7 @@ fn boss_clock(
 // Enemy behaviour
 // ---------------------------------------------------------------------------
 
-fn move_enemies(
-    mut commands: Commands,
-    time: Res<Time>,
-    field: Res<Field>,
-    mut q: Query<(Entity, &mut Enemy, &mut Transform)>,
-) {
+fn move_enemies(mut commands: Commands, time: Res<Time>, field: Res<Field>, mut q: Query<(Entity, &mut Enemy, &mut Transform)>) {
     let t = time.elapsed_secs();
     let dt = time.delta_secs();
     for (e, mut enemy, mut tf) in &mut q {
@@ -356,7 +345,8 @@ fn enemy_fire(
     ships: Query<(Entity, &FleetShip)>,
 ) {
     let flagship = ships.iter().find(|(_, s)| s.class.is_none()).map(|(e, s)| (e, s.pos, s.half));
-    let escorts: Vec<(Entity, Vec2, Vec2)> = ships.iter().filter(|(_, s)| s.class.is_some() && s.active()).map(|(e, s)| (e, s.pos, s.half)).collect();
+    let escorts: Vec<(Entity, Vec2, Vec2)> =
+        ships.iter().filter(|(_, s)| s.class.is_some() && s.active()).map(|(e, s)| (e, s.pos, s.half)).collect();
     let Some(flagship) = flagship else { return };
     let mut rng = rand::rng();
     let f = faction(game.state.sector);
@@ -375,7 +365,8 @@ fn enemy_fire(
         let shots = if enemy.tier == 5 { 3 } else { 1 };
         let damage = enemy.dps * gap as f64 / shots as f64;
         let aggro = flagship_aggro(enemy.tier);
-        let (target, pos, half) = if escorts.is_empty() || rng.random_bool(aggro) { flagship } else { escorts[rng.random_range(0..escorts.len())] };
+        let (target, pos, half) =
+            if escorts.is_empty() || rng.random_bool(aggro) { flagship } else { escorts[rng.random_range(0..escorts.len())] };
         let from = tf.translation.truncate() - Vec2::new(enemy.half.x - 2.0, 0.0);
         for k in 0..shots {
             let off = Vec2::new(half.x * 0.6, rng.random_range(-0.6..0.6) * half.y);
@@ -413,7 +404,9 @@ fn pick_target(battle: &mut Battle, enemies: &Query<(Entity, &Transform, &mut En
     let best = enemies
         .iter()
         .filter(|(_, _, e)| e.alive() && e.arrived())
-        .min_by(|a, b| (!a.2.is_logi(), a.1.translation.x).partial_cmp(&(!b.2.is_logi(), b.1.translation.x)).unwrap_or(std::cmp::Ordering::Equal))
+        .min_by(|a, b| {
+            (!a.2.is_logi(), a.1.translation.x).partial_cmp(&(!b.2.is_logi(), b.1.translation.x)).unwrap_or(std::cmp::Ordering::Equal)
+        })
         .map(|(id, tf, _)| (id, tf.translation.truncate()));
     battle.target = best.map(|b| b.0);
     best
@@ -526,10 +519,29 @@ fn drones(
         let (dmg, crit) = roll_click(&game);
         let mut rng = rand::rng();
         let at = tpos + Vec2::new(rng.random_range(-6.0..6.0), rng.random_range(-6.0..6.0));
-        strikes.write(Strike { target, amount: dmg, at, style: if crit { NumberStyle::Crit } else { NumberStyle::Drone }, display: Some(dmg) });
+        strikes.write(Strike {
+            target,
+            amount: dmg,
+            at,
+            style: if crit { NumberStyle::Crit } else { NumberStyle::Drone },
+            display: Some(dmg),
+        });
         if let Some(muzzle) = flagship_muzzle(&ships) {
             let from = muzzle + Vec2::new(-10.0, rng.random_range(-14.0..14.0));
-            spawn_shot(&mut commands, &art, Shot { kind: ShotKind::Bolt("bolt_blue"), from, target: Some(target), aim: at, offset: at - tpos, friendly: true, delay: 0.0, damage: 0.0 });
+            spawn_shot(
+                &mut commands,
+                &art,
+                Shot {
+                    kind: ShotKind::Bolt("bolt_blue"),
+                    from,
+                    target: Some(target),
+                    aim: at,
+                    offset: at - tpos,
+                    friendly: true,
+                    delay: 0.0,
+                    damage: 0.0,
+                },
+            );
         }
     }
 }
@@ -625,7 +637,9 @@ fn resolve_strikes(
 }
 
 fn ability_keys(keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>, mut sfx: MessageWriter<Sfx>) {
-    for (key, a) in [(KeyCode::Digit1, Ability::Overcharge), (KeyCode::Digit2, Ability::Broadside), (KeyCode::Digit3, Ability::SalvageSweep)] {
+    for (key, a) in
+        [(KeyCode::Digit1, Ability::Overcharge), (KeyCode::Digit2, Ability::Broadside), (KeyCode::Digit3, Ability::SalvageSweep)]
+    {
         if keys.just_pressed(key) {
             sfx.write(Sfx(if game.activate(a) { "ability" } else { "deny" }));
         }
@@ -805,7 +819,8 @@ fn move_shots(
         let step = p.vel * dt;
         if dist <= step.length() + 2.0 || p.age > 4.0 {
             if p.friendly {
-                let name = if matches!(p.kind, ShotKind::Missile | ShotKind::Shell | ShotKind::Drone) { "explosion_small" } else { "spark" };
+                let name =
+                    if matches!(p.kind, ShotKind::Missile | ShotKind::Shell | ShotKind::Drone) { "explosion_small" } else { "spark" };
                 let fx = burst(&mut commands, &art, name, p.aim, 31.0, 22.0);
                 if name == "explosion_small" {
                     commands.entity(fx).insert(Transform::from_translation(p.aim.extend(31.0)).with_scale(Vec3::splat(0.4)));

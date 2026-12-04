@@ -6,8 +6,8 @@
 mod art;
 mod audio;
 mod backdrop;
-mod debug;
 mod battle;
+mod debug;
 mod economy;
 mod fleet;
 mod fx;
@@ -138,25 +138,22 @@ pub fn in_battle(game: Res<Game>) -> bool {
 
 fn main() {
     App::new()
-        .add_plugins(
-            DefaultPlugins
-                .set(ImagePlugin::default_nearest())
-                .set(AssetPlugin { file_path: asset_root(), ..default() })
-                .set(WindowPlugin {
-                    primary_window: Some(Window {
-                        title: "Void Armada".into(),
-                        resolution: WindowResolution::new(1280, 800),
-                        resize_constraints: WindowResizeConstraints { min_width: 640.0, min_height: 400.0, ..default() },
-                        // scripted test runs stay on top: macOS stops presenting
-                        // frames for covered windows, which blanks screenshots
-                        window_level: if std::env::var("VOID_ARMADA_SCRIPT").is_ok() { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal },
-                        // perf runs measure the real frame cost, not the display's refresh cap
-                        present_mode: if std::env::var("VOID_ARMADA_PERF").is_ok() { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
-                        ..default()
-                    }),
+        .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(AssetPlugin { file_path: asset_root(), ..default() }).set(
+            WindowPlugin {
+                primary_window: Some(Window {
+                    title: "Void Armada".into(),
+                    resolution: WindowResolution::new(1280, 800),
+                    resize_constraints: WindowResizeConstraints { min_width: 640.0, min_height: 400.0, ..default() },
+                    // scripted test runs stay on top: macOS stops presenting
+                    // frames for covered windows, which blanks screenshots
+                    window_level: if std::env::var("VOID_ARMADA_SCRIPT").is_ok() { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal },
+                    // perf runs measure the real frame cost, not the display's refresh cap
+                    present_mode: if std::env::var("VOID_ARMADA_PERF").is_ok() { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
                     ..default()
                 }),
-        )
+                ..default()
+            },
+        ))
         .insert_resource(ClearColor(Color::srgb_u8(7, 8, 15)))
         .init_state::<AppState>()
         .init_resource::<Field>()
@@ -229,7 +226,16 @@ fn set_window_icon(
         let Some(winit_window) = windows.get_window(*window) else { return };
         *done = true;
         let png = include_bytes!("../assets/icon/icon_256.png");
-        let Ok(image) = Image::from_buffer(png, ImageType::Extension("png"), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::default()) else { return };
+        let Ok(image) = Image::from_buffer(
+            png,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::Default,
+            RenderAssetUsages::default(),
+        ) else {
+            return;
+        };
         let Some(rgba) = image.data.clone() else { return };
         if let Ok(icon) = winit::window::Icon::from_rgba(rgba, image.width(), image.height()) {
             winit_window.set_window_icon(Some(icon));
@@ -268,12 +274,7 @@ fn tick_abilities(time: Res<Time>, mut game: ResMut<Game>) {
     }
 }
 
-fn apply_shake(
-    time: Res<Time>,
-    field: Res<Field>,
-    mut shake: ResMut<Shake>,
-    mut cam: Single<&mut Transform, With<MainCamera>>,
-) {
+fn apply_shake(time: Res<Time>, field: Res<Field>, mut shake: ResMut<Shake>, mut cam: Single<&mut Transform, With<MainCamera>>) {
     let base = field.camera_base();
     shake.0 = (shake.0 - time.delta_secs() * 1.8).max(0.0);
     let t = time.elapsed_secs();

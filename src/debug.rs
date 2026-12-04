@@ -246,7 +246,14 @@ fn run_script(
         Step::Key(code) => {
             let code = *code;
             for state in [ButtonState::Pressed, ButtonState::Released] {
-                let k = KeyboardInput { key_code: code, logical_key: Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified), state, text: None, repeat: false, window };
+                let k = KeyboardInput {
+                    key_code: code,
+                    logical_key: Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified),
+                    state,
+                    text: None,
+                    repeat: false,
+                    window,
+                };
                 window_events.write(WindowEvent::KeyboardInput(k.clone()));
                 keys.write(k);
             }

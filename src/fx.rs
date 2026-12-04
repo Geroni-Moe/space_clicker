@@ -14,13 +14,10 @@ pub struct FxPlugin;
 
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Update,
-            (lifetimes, motion, fade, float_numbers, fly_coins).run_if(in_state(AppState::Playing)),
-        )
-        // the title screen's ships flicker their engines too
-        .add_systems(Update, animate.run_if(not(in_state(AppState::Loading))))
-        .add_systems(OnExit(AppState::Playing), clear_effects);
+        app.add_systems(Update, (lifetimes, motion, fade, float_numbers, fly_coins).run_if(in_state(AppState::Playing)))
+            // the title screen's ships flicker their engines too
+            .add_systems(Update, animate.run_if(not(in_state(AppState::Loading))))
+            .add_systems(OnExit(AppState::Playing), clear_effects);
     }
 }
 
@@ -148,9 +145,7 @@ fn fade(time: Res<Time>, mut q: Query<(&mut Fade, Option<&mut Sprite>, Option<&m
 
 /// One-shot animated effect centred on `pos`.
 pub fn burst(commands: &mut Commands, art: &Art, name: &str, pos: Vec2, z: f32, fps: f32) -> Entity {
-    commands
-        .spawn((art.sprite(name), Transform::from_translation(pos.extend(z)), Anim::once(art.frames(name), fps)))
-        .id()
+    commands.spawn((art.sprite(name), Transform::from_translation(pos.extend(z)), Anim::once(art.frames(name), fps))).id()
 }
 
 pub fn explosion(commands: &mut Commands, art: &Art, pos: Vec2, size: f32, sfx: &mut MessageWriter<Sfx>) {

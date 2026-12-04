@@ -51,7 +51,11 @@ fn tiled(art: &Art, name: &str, w: f32, h: f32, tile_y: bool) -> Sprite {
 fn spawn(mut commands: Commands, art: Res<Art>, game: Res<Game>) {
     // generous size so resizes never reveal an edge
     let (w, h) = (2600.0, 1600.0);
-    commands.spawn((tiled(&art, "stars_far", w, h, true), Transform::from_xyz(0.0, 0.0, -100.0), Layer { speed: 3.0, tile: 256.0, scale: 1.0 }));
+    commands.spawn((
+        tiled(&art, "stars_far", w, h, true),
+        Transform::from_xyz(0.0, 0.0, -100.0),
+        Layer { speed: 3.0, tile: 256.0, scale: 1.0 },
+    ));
     let f = faction(game.state.sector);
     commands.spawn((
         tiled(&art, &format!("nebula_{}", FACTION_KEYS[f]), w, 256.0, false),
@@ -59,13 +63,17 @@ fn spawn(mut commands: Commands, art: Res<Art>, game: Res<Game>) {
         Layer { speed: 6.0, tile: 384.0, scale: 1.0 },
         Nebula(f),
     ));
-    commands.spawn((tiled(&art, "stars_mid", w, h, true), Transform::from_xyz(0.0, 0.0, -80.0), Layer { speed: 12.0, tile: 256.0, scale: 1.0 }));
     commands.spawn((
-        art.sprite(PLANETS[0]),
-        Transform::from_xyz(80.0, 90.0, -70.0),
-        Planet { x: 80.0, shown_for: 0 },
+        tiled(&art, "stars_mid", w, h, true),
+        Transform::from_xyz(0.0, 0.0, -80.0),
+        Layer { speed: 12.0, tile: 256.0, scale: 1.0 },
     ));
-    commands.spawn((tiled(&art, "stars_near", w, h, true), Transform::from_xyz(0.0, 0.0, -60.0), Layer { speed: 28.0, tile: 256.0, scale: 1.0 }));
+    commands.spawn((art.sprite(PLANETS[0]), Transform::from_xyz(80.0, 90.0, -70.0), Planet { x: 80.0, shown_for: 0 }));
+    commands.spawn((
+        tiled(&art, "stars_near", w, h, true),
+        Transform::from_xyz(0.0, 0.0, -60.0),
+        Layer { speed: 28.0, tile: 256.0, scale: 1.0 },
+    ));
 }
 
 fn scroll(time: Res<Time>, cam: Single<&Transform, (With<MainCamera>, Without<Layer>)>, mut layers: Query<(&Layer, &mut Transform)>) {

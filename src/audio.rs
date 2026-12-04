@@ -50,10 +50,7 @@ struct Bank {
 }
 
 fn load(mut commands: Commands, server: Res<AssetServer>) {
-    let clips = SOUNDS
-        .iter()
-        .map(|(name, vol, gap)| (*name, (server.load(format!("sfx/{name}.wav")), *vol, *gap)))
-        .collect();
+    let clips = SOUNDS.iter().map(|(name, vol, gap)| (*name, (server.load(format!("sfx/{name}.wav")), *vol, *gap))).collect();
     commands.insert_resource(Bank { clips, last: HashMap::new() });
 }
 
