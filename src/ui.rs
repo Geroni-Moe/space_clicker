@@ -1,6 +1,7 @@
 //! All Bevy UI: HUD, wave/boss bar, ability bar and flagship hull bar, the
-//! shop panel with its four tabs, toasts, and the modal dialogs (faction
-//! picker, warp-jump confirmation, death screen, pause menu).
+//! shop panel with its five tabs, toasts, and the modal dialogs (faction
+//! picker, warp-jump confirmation, death screen, pause menu). The dock screen
+//! shown at the structure lives in structure.rs.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -14,11 +15,12 @@ use crate::art::{Art, flagship_sheet, fleet_sheet, portrait, portrait_size};
 use crate::audio::Sfx;
 use crate::battle::{Battle, Enemy};
 use crate::economy::{
-    Ability, DEATH_SHARD_SHARE, FACTION_NAMES, HULL_MULT, HULL_NAMES, JUMP_MIN_SECTOR, LOGI_BASE, LOGI_CLASSES, Race, Research,
-    SHIP_CLASSES, System, WAVES_PER_SECTOR, faction, fmt, fmt_time, sector_name, ship_count,
+    Ability, BLUEPRINTS, DEATH_SHARD_SHARE, FACTION_NAMES, HULL_MULT, HULL_NAMES, JUMP_MIN_SECTOR, LOGI_BASE, LOGI_CLASSES, Race, Research,
+    SHIP_CLASSES, STRUCTURES, System, WAVES_PER_SECTOR, faction, fmt, fmt_time, sector_name, ship_count,
 };
 use crate::fleet::FleetShip;
 use crate::save::{Saves, persisted};
+use crate::structure::{Dock, Undock};
 use crate::survival::{Death, Restart, Retreat, Vitals};
 use crate::{AppState, BAR_H, Game, HUD_H, PANEL_W};
 
@@ -79,8 +81,10 @@ impl Default for UiState {
 }
 
 const BUY_MODES: [(&str, Option<u32>); 4] = [("x1", Some(1)), ("x10", Some(10)), ("x100", Some(100)), ("MAX", None)];
-const TABS: [&str; 4] = ["Ship", "Fleet", "Logi", "Tech"];
-const TECH_TAB: usize = 3;
+const TABS: [&str; 5] = ["Ship", "Fleet", "Logi", "Base", "Tech"];
+/// The structure and its blueprints; shown whenever the fleet docks.
+pub const BASE_TAB: usize = 3;
+const TECH_TAB: usize = 4;
 
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub enum Action {
@@ -92,6 +96,13 @@ pub enum Action {
     /// A logi class, 0..LOGI_CLASSES.len().
     Logi(usize),
     Research(Research),
+    /// Anchor the first structure, or upgrade it a tier.
+    Structure,
+    /// Buy a blueprint, or research it a level once owned.
+    Blueprint(usize),
+    /// Change what a production line builds (dock screen).
+    Line(usize),
+    Undock,
     Ability(Ability),
     Retreat,
     Restart,
@@ -164,7 +175,7 @@ pub(crate) fn icon(art: &Art, name: &str, size: f32) -> impl Bundle {
     (ImageNode::new(art.ui(name)), Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() })
 }
 
-fn button(art: &Art, action: Action, node: Node) -> impl Bundle {
+pub(crate) fn button(art: &Art, action: Action, node: Node) -> impl Bundle {
     (Button, Hovered::default(), action, chrome(art, "button", 12.0), node)
 }
 
@@ -188,6 +199,7 @@ enum Live {
     DeathText,
     HullText,
     HullRates,
+    BaseInfo,
     Row(Action, Field),
     AbilityKey(Ability),
 }
@@ -246,6 +258,8 @@ struct Flash;
 #[derive(Component)]
 struct HullBox;
 #[derive(Component)]
+struct AbilityBar;
+#[derive(Component)]
 struct HullFill;
 
 fn spawn_hud(mut commands: Commands, art: Res<Art>) {
@@ -302,6 +316,7 @@ fn spawn_hud(mut commands: Commands, art: Res<Art>) {
                 ..default()
             })
             .with_children(|p| {
+                crate::structure::hud_status(p, &art);
                 p.spawn((Node { align_items: AlignItems::Center, column_gap: px(6), ..default() }, ShardBox)).with_children(|p| {
                     p.spawn(icon(&art, "icon_shard", 24.0));
                     p.spawn((bold(&art, "", 16.0, PURPLE), Live::Shards));
@@ -372,6 +387,7 @@ fn spawn_hud(mut commands: Commands, art: Res<Art>) {
     commands
         .spawn((
             DespawnOnExit(AppState::Playing),
+            AbilityBar,
             Node {
                 position_type: PositionType::Absolute,
                 left: px(12),
@@ -614,6 +630,14 @@ fn spawn_panel(mut commands: Commands, art: Res<Art>) {
                 }
                 for c in 0..LOGI_CLASSES.len() {
                     row(p, &art, Action::Logi(c), RowIcon::Ship(ShipIcon::Class(LOGI_BASE + c)));
+                }
+            });
+            // structure page
+            p.spawn((page_node(), Page(BASE_TAB))).with_children(|p| {
+                row(p, &art, Action::Structure, RowIcon::Ui("icon_structure"));
+                p.spawn((body(&art, "", 14.0, DIM), Live::BaseInfo, Node { margin: UiRect::axes(px(4), px(2)), ..default() }));
+                for bp in 0..BLUEPRINTS.len() {
+                    row(p, &art, Action::Blueprint(bp), RowIcon::Ui("icon_blueprint"));
                 }
             });
             // research page
@@ -884,6 +908,7 @@ fn spawn_modals(mut commands: Commands, art: Res<Art>) {
         ))
         .with_children(|p| {
             p.spawn(bold(&art, "FLAGSHIP DESTROYED", 24.0, RED));
+            crate::structure::death_wreck(p, &art);
             p.spawn((body(&art, "", 16.0, WHITE), Live::DeathText, TextLayout::justify(Justify::Center)));
             p.spawn(body(&art, "Research and banked shards carry over. Bring logi next time.", 14.0, DIM));
             p.spawn(button(
@@ -920,9 +945,13 @@ fn on_activate(
     mut toast: MessageWriter<Toast>,
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
+    mut dock: ResMut<Dock>,
+    mut undock: MessageWriter<Undock>,
 ) {
     let Ok(action) = actions.get(ev.entity) else { return };
     let want = BUY_MODES[ui.buy].1;
+    // anything the player does at the structure keeps the fleet docked
+    dock.touch();
     let ok = match *action {
         Action::Tab(i) => {
             ui.tab = i;
@@ -939,6 +968,42 @@ fn on_activate(
         Action::Class(c) => game.state.buy_class(c, want),
         Action::Logi(c) => game.state.buy_logi(c, want),
         Action::Research(r) => game.state.buy_research(r),
+        Action::Structure => {
+            if game.state.structure > 0 && !game.docked {
+                toast.write(Toast::small("Dock to upgrade".into(), "Structures are refitted while docked, after each boss".into()));
+                false
+            } else if game.state.buy_structure() {
+                let d = game.state.structure_def().expect("just bought");
+                let title = if game.state.structure == 1 { format!("{} anchored", d.name) } else { format!("{} online", d.name) };
+                let lines = if d.lines == 1 { "1 production line".to_string() } else { format!("{} production lines", d.lines) };
+                toast.write(Toast::big(title.to_uppercase(), format!("{} structure: {lines}, takes {} hits", d.size, d.max_damage)));
+                dock.upgraded();
+                sfx.write(Sfx("levelup"));
+                return;
+            } else {
+                false
+            }
+        }
+        Action::Blueprint(bp) => {
+            if !game.docked {
+                toast.write(Toast::small(
+                    "Dock to build".into(),
+                    "Blueprints are bought and researched while docked, after each boss".into(),
+                ));
+                false
+            } else {
+                game.state.buy_blueprint(bp)
+            }
+        }
+        Action::Line(line) => {
+            let ok = game.state.cycle_line(line);
+            sfx.write(Sfx(if ok { "tab" } else { "deny" }));
+            return;
+        }
+        Action::Undock => {
+            undock.write(Undock);
+            return;
+        }
         Action::Retreat => {
             if game.in_battle() {
                 retreat.write(Retreat);
@@ -1097,6 +1162,22 @@ fn look(action: Action, game: &Game, ui: &UiState) -> Look {
                 Look::Off
             }
         }
+        Action::Structure => match s.structure_quote() {
+            Some((_, req, cost)) if s.max_sector >= req && s.credits >= cost && (s.structure == 0 || game.docked) => Look::Gold,
+            _ => Look::Off,
+        },
+        Action::Blueprint(bp) => match s.blueprint_quote(bp) {
+            Some(cost) if game.docked && s.credits >= cost => Look::Ready,
+            _ => Look::Off,
+        },
+        Action::Line(line) => {
+            if s.lines[line].is_some() {
+                Look::Ready
+            } else {
+                Look::Plain
+            }
+        }
+        Action::Undock => Look::Ready,
         Action::PickRace(r) => {
             if s.jumps > 0 && s.race == r {
                 Look::Ready
@@ -1230,6 +1311,55 @@ fn row_text(action: Action, field: Field, game: &Game, ui: &UiState) -> String {
                 Field::Cost => fmt(s.logi_quote(c, want).1.ceil()),
             }
         }
+        Action::Structure => {
+            let quote = s.structure_quote();
+            let next = quote.map(|q| &STRUCTURES[q.0 as usize - 1]);
+            let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{n} lines") };
+            match (field, quote, next) {
+                (Field::Title, _, Some(n)) => n.name.into(),
+                (Field::Title, _, None) => s.structure_def().map_or(String::new(), |d| d.name.to_string()),
+                (Field::Desc, Some((_, req, _)), _) if s.max_sector < req => format!("Needs sector {req}"),
+                (Field::Desc, _, Some(_)) if s.structure > 0 && !game.docked => "Dock after a boss to upgrade".into(),
+                (Field::Desc, _, Some(n)) => format!("{}: {}, takes {} hits", n.size, lines(n.lines), n.max_damage),
+                (Field::Desc, _, None) => "Fully upgraded".into(),
+                (Field::Qty, Some(_), _) => {
+                    if s.structure == 0 {
+                        "Anchor".into()
+                    } else {
+                        "Upgrade".into()
+                    }
+                }
+                (Field::Qty, None, _) => s.structure_def().map_or(String::new(), |d| d.size.to_string()),
+                (Field::Cost, Some((_, _, cost)), _) => fmt(cost.ceil()),
+                (Field::Cost, None, _) => "MAX".into(),
+            }
+        }
+        Action::Blueprint(bp) => {
+            let b = &BLUEPRINTS[bp];
+            let state = s.blueprints[bp];
+            if !s.blueprint_unlocked(bp) {
+                return match field {
+                    Field::Title => b.name.into(),
+                    Field::Desc if b.tier == 1 => format!("Comes with the {}", STRUCTURES[0].name),
+                    Field::Desc => format!("Needs a {} base", STRUCTURES[b.tier as usize - 1].size),
+                    _ => String::new(),
+                };
+            }
+            match field {
+                Field::Title => b.name.into(),
+                // kept to product and rate: anything longer wraps in the row
+                Field::Desc => format!("{} +{}/s", b.product, fmt(s.blueprint_output(bp))),
+                Field::Qty if !state.owned => "Blueprint".into(),
+                // owned but on no line: say so where the eye lands, beside the level
+                Field::Qty if !s.running(bp) && s.research_cap() == 0 => "Idle".into(),
+                Field::Qty if !s.running(bp) => format!("Idle Lv {}/{}", state.level, s.research_cap()),
+                // a tower has no labs: nothing to research yet
+                Field::Qty if s.research_cap() == 0 => "Running".into(),
+                Field::Qty => format!("Lv {}/{}", state.level, s.research_cap()),
+                Field::Cost if state.owned && s.research_cap() == 0 => String::new(),
+                Field::Cost => s.blueprint_quote(bp).map(|c| fmt(c.ceil())).unwrap_or_else(|| "MAX".into()),
+            }
+        }
         Action::Research(r) => {
             let d = r.def();
             let lvl = s.research_level(r);
@@ -1261,7 +1391,9 @@ fn live_text(kind: Live, game: &Game, ui: &UiState, snap: &Snapshot) -> String {
         Live::Credits => fmt(s.credits.floor()),
         Live::Rates => {
             let b = game.boosts();
-            format!("Fleet DPS {}   Click {}", fmt(s.fleet_dps() * b.dps), fmt(s.click_damage() * b.click))
+            let rates = format!("Fleet DPS {}   Click {}", fmt(s.fleet_dps() * b.dps), fmt(s.click_damage() * b.click));
+            let industry = s.industry();
+            if industry > 0.0 { format!("{rates}   Industry +{}/s", fmt(industry)) } else { rates }
         }
         Live::Sector => format!("SECTOR {}", s.sector),
         Live::Region => format!("{} - {}", sector_name(s.sector), FACTION_NAMES[faction(s.sector)]),
@@ -1312,10 +1444,11 @@ fn live_text(kind: Live, game: &Game, ui: &UiState, snap: &Snapshot) -> String {
             }
         }
         Live::Stats => format!(
-            "Best sector {}   Jumps {}   Deaths {}\nKills {}   Clicks {}   Played {}",
+            "Best sector {}   Jumps {}   Deaths {}   Rescues {}\nKills {}   Clicks {}   Played {}",
             s.best_sector,
             s.jumps,
             s.deaths,
+            s.rescues,
             s.kills,
             s.clicks,
             fmt_time(s.play_time)
@@ -1330,8 +1463,12 @@ fn live_text(kind: Live, game: &Game, ui: &UiState, snap: &Snapshot) -> String {
         Live::DeathText => {
             let d = snap.death;
             let share = if DEATH_SHARD_SHARE == 0.5 { "half".to_string() } else { format!("{:.0}% of", DEATH_SHARD_SHARE * 100.0) };
+            let structure = match d.structure {
+                0 => String::new(),
+                t => format!("\nYour {} took its last hit and broke apart.", STRUCTURES[t as usize - 1].name),
+            };
             format!(
-                "Your flagship fell in sector {} (deepest {}).\nThe run is over. {} shards salvaged,\n{share} what a Warp Jump would pay.",
+                "Your flagship fell in sector {} (deepest {}).{structure}\nThe run is over. {} shards salvaged,\n{share} what a Warp Jump would pay.",
                 d.sector,
                 d.deepest,
                 fmt(d.gained),
@@ -1342,6 +1479,12 @@ fn live_text(kind: Live, game: &Game, ui: &UiState, snap: &Snapshot) -> String {
             None => String::new(),
         },
         Live::HullRates => format!("+{}/s  -{}/s", fmt(snap.vitals.repairs), fmt(snap.vitals.incoming)),
+        Live::BaseInfo => match s.structure_def() {
+            None => "From sector 10 a Control Tower earns credits on its own, and takes the hit when the flagship falls.".into(),
+            Some(_) if !game.docked => "Upgrades and blueprints are managed while docked, after each boss.".into(),
+            Some(d) if d.research_cap == 0 => "Docked. Blueprints and research labs open with a Medium base.".into(),
+            Some(d) => format!("Docked. Click a blueprint to buy it, then to research it (up to Lv {}).", d.research_cap),
+        },
         Live::AbilityKey(a) => {
             let i = a.index();
             if !s.ability_unlocked(a) {
@@ -1427,7 +1570,12 @@ fn update_wave_bar(
     fill.1.0 = if game.state.wave >= WAVES_PER_SECTOR { RED } else { Color::srgb(1.0, 0.55, 0.3) };
 }
 
-fn update_abilities(game: Res<Game>, mut shades: Query<(&Shade, &mut Node)>) {
+fn update_abilities(game: Res<Game>, mut bar: Single<&mut Visibility, With<AbilityBar>>, mut shades: Query<(&Shade, &mut Node)>) {
+    // abilities wait while the fleet is docked
+    let vis = if game.docked { Visibility::Hidden } else { Visibility::Inherited };
+    if **bar != vis {
+        **bar = vis;
+    }
     for (shade, mut node) in &mut shades {
         let a = shade.0;
         let i = a.index();
@@ -1456,7 +1604,7 @@ fn update_pages(
             node.display = d;
         }
     }
-    let d = if ui.tab == TECH_TAB { Display::None } else { Display::Flex };
+    let d = if ui.tab == TECH_TAB || ui.tab == BASE_TAB { Display::None } else { Display::Flex };
     if buy_row.display != d {
         buy_row.display = d;
     }
@@ -1485,7 +1633,7 @@ fn update_hull_bar(
     mut fill: Single<(&mut Node, &mut BackgroundColor), With<HullFill>>,
 ) {
     let flag = ships.iter().find(|s| s.class.is_none() && s.max_hp > 0.0);
-    let vis = if flag.is_some() && game.state.race_chosen { Visibility::Inherited } else { Visibility::Hidden };
+    let vis = if flag.is_some() && game.state.race_chosen && !game.docked { Visibility::Inherited } else { Visibility::Hidden };
     if **hull != vis {
         **hull = vis;
     }
@@ -1560,6 +1708,7 @@ struct ToastClock {
 
 fn show_toasts(
     time: Res<Time>,
+    game: Res<Game>,
     mut reader: MessageReader<Toast>,
     mut clock: Local<ToastClock>,
     mut boxv: Single<&mut Visibility, With<ToastBox>>,
@@ -1574,7 +1723,8 @@ fn show_toasts(
         clock.color = t.color;
     }
     clock.left -= time.delta_secs();
-    if clock.left <= 0.0 {
+    // the dock overlay fills the battlefield and shows its own feedback: a banner would cover it
+    if clock.left <= 0.0 || game.docked {
         **boxv = Visibility::Hidden;
         return;
     }
@@ -1647,6 +1797,7 @@ fn warp_sequence(
         game.active = [0.0; 3];
         game.cooldown = [0.0; 3];
         game.warping = false;
+        game.docked = false;
         saves.save(&game.state);
     }
     if left <= 0.0 {

@@ -507,6 +507,46 @@ out(outlined(icon({
   "................",
 }, K)), "icon_menu")
 
+-- structure: a hub in its docking ring, spires above and below, cyan core
+out(outlined(icon({
+  ".......r........",
+  ".......h........",
+  "......hsS.......",
+  "......hsS.......",
+  ".....hhsSS......",
+  "....hssssSS.....",
+  "..hhhsssssSSh...",
+  "hhssssscCsssSSSh",
+  "SSSSSssClcsSSSSk",
+  "..kkSssscsSSkk..",
+  "....SsssSSSk....",
+  ".....SssSSk.....",
+  "......SSSk......",
+  "......SSk.......",
+  ".......k........",
+  "................",
+}, K)), "icon_structure")
+
+-- blueprint: a rolled-out schematic with a hull drawn on it
+out(outlined(icon({
+  "................",
+  ".bbbbbbbbbbbbb..",
+  ".bCCCCCCCCCCCbb.",
+  ".bCcCCCcCCCCCbll",
+  ".bCCCCCCCCCCCbl.",
+  ".bCCCCllllCCCb..",
+  ".bCcCllCCClCCb..",
+  ".bCCllwwlllllb..",
+  ".bCcCllCCClCCb..",
+  ".bCCCCllllCCCb..",
+  ".bCCCCCCCCCCCb..",
+  ".bCcCCCcCCCcCb..",
+  ".bCCCCCCCCCCCb..",
+  ".bbbbbbbbbbbbb..",
+  "................",
+  "................",
+}, K)), "icon_blueprint")
+
 -- Contact sheet
 local k, W = 4, 900
 local x, y, rowH, placed = 4, 4, 0, {}

@@ -328,6 +328,81 @@ impl Ability {
 }
 
 // ---------------------------------------------------------------------------
+// Structures: an anchored home base that runs industry (part of a run)
+// ---------------------------------------------------------------------------
+
+pub struct StructureDef {
+    pub name: &'static str,
+    /// Size class: Small, Medium, Large, Very Large.
+    pub size: &'static str,
+    pub req_sector: u32,
+    /// Price in waves' worth of credits at `req_sector`.
+    pub cost_waves: f64,
+    /// Damage points it can take. Each flagship loss costs one; the last one
+    /// destroys the structure and ends the run.
+    pub max_damage: u32,
+    /// Production lines: how many blueprints it runs at once.
+    pub lines: usize,
+    /// Highest research level its labs can take a blueprint to.
+    pub research_cap: u32,
+}
+
+/// Structure tiers, index = tier - 1. Each is anchored or upgraded once its
+/// sector is reached, so a new tier opens every 10 sectors.
+pub const STRUCTURES: [StructureDef; 4] = [
+    StructureDef { name: "Control Tower", size: "Small", req_sector: 10, cost_waves: 60.0, max_damage: 2, lines: 1, research_cap: 0 },
+    StructureDef { name: "Bastion", size: "Medium", req_sector: 20, cost_waves: 80.0, max_damage: 3, lines: 2, research_cap: 3 },
+    StructureDef { name: "Citadel", size: "Large", req_sector: 30, cost_waves: 100.0, max_damage: 4, lines: 3, research_cap: 5 },
+    StructureDef { name: "Starhold", size: "Very Large", req_sector: 40, cost_waves: 120.0, max_damage: 5, lines: 4, research_cap: 8 },
+];
+pub const MAX_STRUCTURE_TIER: u32 = STRUCTURES.len() as u32;
+pub const MAX_LINES: usize = 4;
+/// A damaged structure repairs one point per this many sectors passed.
+pub const SECTORS_PER_REPAIR: u32 = 10;
+/// Output lost per damage point.
+pub const DAMAGE_OUTPUT_PENALTY: f64 = 0.15;
+/// Output of one blueprint rate point, in waves' worth of the current
+/// sector's credits per second, so industry keeps pace however deep you go.
+pub const PRODUCTION_UNIT: f64 = 0.04;
+/// Output gained per blueprint research level.
+pub const RESEARCH_BONUS: f64 = 0.15;
+/// Each research level costs this much more than the last.
+pub const RESEARCH_GROWTH: f64 = 2.2;
+/// First research level's price, in waves' worth of credits at the sector
+/// that unlocks the blueprint's tier (Medium at least: research needs labs).
+const RESEARCH_BASE_WAVES: f64 = 25.0;
+
+pub struct BlueprintDef {
+    pub name: &'static str,
+    /// What its line builds.
+    pub product: &'static str,
+    /// Structure tier needed to buy and run it.
+    pub tier: u32,
+    /// Output rate points (see PRODUCTION_UNIT).
+    pub rate: f64,
+    /// Price in waves' worth of credits at the tier's sector; 0 = comes with the tier.
+    pub cost_waves: f64,
+}
+
+pub const BLUEPRINTS: [BlueprintDef; 7] = [
+    BlueprintDef { name: "Ore Reprocessing", product: "Refined ore", tier: 1, rate: 1.0, cost_waves: 0.0 },
+    BlueprintDef { name: "Munitions Line", product: "Ammunition", tier: 2, rate: 1.5, cost_waves: 40.0 },
+    BlueprintDef { name: "Drone Assembly", product: "Combat drones", tier: 2, rate: 2.0, cost_waves: 90.0 },
+    BlueprintDef { name: "Module Foundry", product: "Ship modules", tier: 3, rate: 2.5, cost_waves: 40.0 },
+    BlueprintDef { name: "Hull Shipyard", product: "Frigate hulls", tier: 3, rate: 3.0, cost_waves: 90.0 },
+    BlueprintDef { name: "Capital Forge", product: "Capital parts", tier: 4, rate: 4.0, cost_waves: 40.0 },
+    BlueprintDef { name: "Drive Yards", product: "Jump drives", tier: 4, rate: 5.0, cost_waves: 90.0 },
+];
+
+/// A blueprint in the structure's library.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Blueprint {
+    pub owned: bool,
+    /// Research level: each adds RESEARCH_BONUS output.
+    pub level: u32,
+}
+
+// ---------------------------------------------------------------------------
 // Formulas
 // ---------------------------------------------------------------------------
 
@@ -610,6 +685,17 @@ pub struct GameState {
     /// False at the very start and after a Warp Jump: the faction picker shows.
     pub race_chosen: bool,
     pub saved_at: u64,
+    /// Structure tier (0 = none anchored, else 1..=MAX_STRUCTURE_TIER).
+    pub structure: u32,
+    /// Damage points the structure has taken.
+    pub structure_damage: u32,
+    /// Sectors passed toward repairing the next damage point.
+    pub structure_repair: u32,
+    pub blueprints: [Blueprint; 7],
+    /// Blueprint each production line runs (only the structure's first `lines` count).
+    pub lines: [Option<usize>; MAX_LINES],
+    /// Flagship losses the structure absorbed (the run went on).
+    pub rescues: u32,
 }
 
 impl Default for GameState {
@@ -642,6 +728,12 @@ impl Default for GameState {
             race: Race::Tidewall,
             race_chosen: false,
             saved_at: 0,
+            structure: 0,
+            structure_damage: 0,
+            structure_repair: 0,
+            blueprints: [Blueprint::default(); 7],
+            lines: [None; MAX_LINES],
+            rescues: 0,
         }
     }
 }
@@ -967,6 +1059,161 @@ impl GameState {
         true
     }
 
+    // --- structure ---------------------------------------------------------
+
+    pub fn structure_def(&self) -> Option<&'static StructureDef> {
+        (self.structure > 0).then(|| &STRUCTURES[self.structure as usize - 1])
+    }
+
+    /// Next tier to anchor or upgrade to: (tier, sector needed, cost), None at the top.
+    pub fn structure_quote(&self) -> Option<(u32, u32, f64)> {
+        let d = STRUCTURES.get(self.structure as usize)?;
+        Some((self.structure + 1, d.req_sector, d.cost_waves * wave_credits(d.req_sector)))
+    }
+
+    /// Anchor the first structure or upgrade it a tier. Damage carries over.
+    pub fn buy_structure(&mut self) -> bool {
+        let Some((tier, req, cost)) = self.structure_quote() else { return false };
+        if self.max_sector < req || self.credits < cost {
+            return false;
+        }
+        self.credits -= cost;
+        self.structure = tier;
+        if tier == 1 {
+            self.blueprints[0].owned = true;
+        }
+        self.fill_lines();
+        true
+    }
+
+    pub fn structure_lines(&self) -> usize {
+        self.structure_def().map_or(0, |d| d.lines)
+    }
+
+    pub fn research_cap(&self) -> u32 {
+        self.structure_def().map_or(0, |d| d.research_cap)
+    }
+
+    /// Share of full output the structure manages in its current condition.
+    pub fn structure_condition(&self) -> f64 {
+        (1.0 - DAMAGE_OUTPUT_PENALTY * self.structure_damage as f64).max(0.0)
+    }
+
+    /// Sectors still to pass before the next damage point is repaired.
+    pub fn sectors_to_repair(&self) -> Option<u32> {
+        (self.structure_damage > 0).then(|| SECTORS_PER_REPAIR - self.structure_repair)
+    }
+
+    pub fn blueprint_unlocked(&self, bp: usize) -> bool {
+        self.structure >= BLUEPRINTS[bp].tier
+    }
+
+    pub fn running(&self, bp: usize) -> bool {
+        self.lines[..self.structure_lines()].contains(&Some(bp))
+    }
+
+    /// Credits per second a blueprint's line makes (whether or not it runs).
+    pub fn blueprint_output(&self, bp: usize) -> f64 {
+        let b = &BLUEPRINTS[bp];
+        let research = 1.0 + RESEARCH_BONUS * self.blueprints[bp].level as f64;
+        b.rate * research * PRODUCTION_UNIT * wave_credits(self.sector) * self.credit_mult() * self.structure_condition()
+    }
+
+    /// Credits per second from every running production line.
+    pub fn industry(&self) -> f64 {
+        self.lines[..self.structure_lines()].iter().flatten().map(|bp| self.blueprint_output(*bp)).sum()
+    }
+
+    /// Price of buying a blueprint, or of its next research level once owned.
+    /// None while locked, or when research is at the structure's cap.
+    pub fn blueprint_quote(&self, bp: usize) -> Option<f64> {
+        if !self.blueprint_unlocked(bp) {
+            return None;
+        }
+        let b = &BLUEPRINTS[bp];
+        let s = self.blueprints[bp];
+        if !s.owned {
+            return Some(b.cost_waves * wave_credits(STRUCTURES[b.tier as usize - 1].req_sector));
+        }
+        if s.level >= self.research_cap() {
+            return None;
+        }
+        let lab = STRUCTURES[b.tier.max(2) as usize - 1].req_sector;
+        Some(RESEARCH_BASE_WAVES * wave_credits(lab) * RESEARCH_GROWTH.powi(s.level as i32))
+    }
+
+    /// Buy a blueprint (it starts on a free line if there is one), or research it a level.
+    pub fn buy_blueprint(&mut self, bp: usize) -> bool {
+        let Some(cost) = self.blueprint_quote(bp) else { return false };
+        if self.credits < cost {
+            return false;
+        }
+        self.credits -= cost;
+        let s = &mut self.blueprints[bp];
+        if s.owned {
+            s.level += 1;
+        } else {
+            s.owned = true;
+            self.fill_lines();
+        }
+        true
+    }
+
+    /// Owned, unlocked blueprints that no line is running.
+    fn idle_blueprints(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..BLUEPRINTS.len()).filter(|bp| self.blueprints[*bp].owned && self.blueprint_unlocked(*bp) && !self.running(*bp))
+    }
+
+    /// Put the best idle blueprints on empty lines.
+    fn fill_lines(&mut self) {
+        for line in 0..self.structure_lines() {
+            if self.lines[line].is_none() {
+                self.lines[line] = self.idle_blueprints().max_by(|a, b| self.blueprint_output(*a).total_cmp(&self.blueprint_output(*b)));
+            }
+        }
+    }
+
+    /// Switch a line to the next idle blueprint, through idle and around again.
+    pub fn cycle_line(&mut self, line: usize) -> bool {
+        if line >= self.structure_lines() {
+            return false;
+        }
+        let current = self.lines[line];
+        let after = |bp: &usize| current.is_none_or(|c| *bp > c);
+        let next = self.idle_blueprints().find(after);
+        if next.is_none() && current.is_none() {
+            return false;
+        }
+        self.lines[line] = next;
+        true
+    }
+
+    /// Whether losing the flagship now costs a damage point instead of the run.
+    pub fn can_rescue(&self) -> bool {
+        self.structure_def().is_some_and(|d| self.structure_damage + 1 < d.max_damage)
+    }
+
+    /// The flagship fell but the structure took the crew in: one damage
+    /// point, and the fight restarts from wave 1 of the sector.
+    pub fn rescue(&mut self) {
+        self.structure_damage += 1;
+        self.wave = 1;
+        self.rescues += 1;
+    }
+
+    /// A sector was passed: a damaged structure works toward its next repair.
+    fn structure_sector_passed(&mut self) {
+        if self.structure_damage == 0 {
+            self.structure_repair = 0;
+            return;
+        }
+        self.structure_repair += 1;
+        if self.structure_repair >= SECTORS_PER_REPAIR {
+            self.structure_damage -= 1;
+            self.structure_repair = 0;
+        }
+    }
+
     // --- progression -----------------------------------------------------
 
     pub fn earn(&mut self, credits: f64) {
@@ -981,6 +1228,7 @@ impl GameState {
             self.wave = 1;
             self.max_sector = self.max_sector.max(self.sector);
             self.best_sector = self.best_sector.max(self.sector);
+            self.structure_sector_passed();
             true
         } else {
             self.wave += 1;
@@ -1029,6 +1277,7 @@ impl GameState {
             research: self.research,
             jumps: self.jumps,
             deaths: self.deaths,
+            rescues: self.rescues,
             best_sector: self.best_sector,
             total_credits: self.total_credits,
             kills: self.kills,
@@ -1313,7 +1562,37 @@ mod tests {
         let mut wear = 0.0;
         let mut lost = 0;
         let mut reached: Vec<(u32, f64)> = vec![];
+        let mut anchored: Vec<(u32, f64)> = vec![];
+        // credits earned by fighting and by industry since the last report
+        let (mut from_combat, mut from_industry) = (0.0, 0.0);
         while t < hours * 3600.0 {
+            // industry: anchor and upgrade as soon as possible, and buy
+            // blueprints and research that pay for themselves within 10 minutes
+            loop {
+                if let Some((_, req, cost)) = g.structure_quote()
+                    && g.max_sector >= req
+                    && g.credits >= cost
+                {
+                    g.buy_structure();
+                    if anchored.len() < g.structure as usize {
+                        anchored.push((g.max_sector, t));
+                    }
+                    continue;
+                }
+                let pick = (0..BLUEPRINTS.len()).find(|bp| {
+                    let Some(cost) = g.blueprint_quote(*bp) else { return false };
+                    let mut h = g.clone();
+                    h.credits = f64::MAX;
+                    h.buy_blueprint(*bp);
+                    cost <= g.credits && cost < (h.industry() - g.industry()) * 600.0
+                });
+                match pick {
+                    Some(bp) => g.buy_blueprint(bp),
+                    None => break,
+                };
+            }
+            // save up for the next structure tier once it is open
+            let reserve = g.structure_quote().filter(|q| g.max_sector >= q.1).map_or(0.0, |q| q.2);
             // spend: best value per credit, a few purchases per tick
             for _ in 0..50 {
                 let base = sim_dps(&g, clicks_per_sec);
@@ -1327,7 +1606,7 @@ mod tests {
                 let defending = defend && danger(&g) > 0.5;
                 let mut best: Option<(f64, Box<dyn Fn(&mut GameState) -> bool>)> = None;
                 let mut consider = |gain: f64, cost: f64, f: Box<dyn Fn(&mut GameState) -> bool>| {
-                    if cost <= g.credits && gain > 0.0 {
+                    if cost <= g.credits - reserve && gain > 0.0 {
                         let v = gain / cost;
                         if best.as_ref().is_none_or(|b| v > b.0) {
                             best = Some((v, f));
@@ -1368,7 +1647,7 @@ mod tests {
                 }
                 if let Some((req, cost)) = g.hull_quote()
                     && g.max_sector >= req
-                    && g.credits >= cost
+                    && g.credits - reserve >= cost
                 {
                     g.buy_hull();
                     continue;
@@ -1383,6 +1662,7 @@ mod tests {
             for r in Research::ALL {
                 while g.buy_research(r) {}
             }
+            let t0 = t;
 
             let dps = sim_dps(&g, clicks_per_sec);
             let max = g.flagship_max_hp();
@@ -1398,6 +1678,13 @@ mod tests {
                 t += 5.0;
                 g.boss_failed();
                 hp = max;
+                wear = 0.0;
+                stall += 1;
+            } else if loss >= hp && g.can_rescue() {
+                // the structure takes the crew in: one damage point, back to wave 1
+                t += 5.0;
+                g.rescue();
+                hp = g.flagship_max_hp();
                 wear = 0.0;
                 stall += 1;
             } else if loss >= hp {
@@ -1423,6 +1710,7 @@ mod tests {
                 lost += lose_worn(&mut g, wear);
                 let reward = if boss { spawns.iter().map(|e| e.credits).sum() } else { wave_credits(g.sector) };
                 g.earn(reward * g.credit_mult());
+                from_combat += reward * g.credit_mult();
                 if g.wave_cleared() && g.sector > reached.last().map_or(1, |r| r.0) {
                     reached.push((g.sector, t));
                 }
@@ -1430,6 +1718,8 @@ mod tests {
                     stall = 0;
                 }
             }
+            g.earn(g.industry() * (t - t0));
+            from_industry += g.industry() * (t - t0);
             // the fleet regroups between waves
             hp = (hp + g.flagship_max_hp() * REGROUP_HEAL + g.flagship_rep() + g.total_logi_rps()).min(g.flagship_max_hp());
             let weakest = hulls(&g).first().map_or(0.0, |w| w.1);
@@ -1442,7 +1732,7 @@ mod tests {
             }
             if verbose && t >= next_report {
                 println!(
-                    "{:>7} sector {:>4} wave {:>2} | dps {:>9} hp {:>9} rep {:>9} logi {:>9} | hull {} | fleet {:?} logi {:?} pl {} rp {} dr {} | lost {} | shards {}",
+                    "{:>7} sector {:>4} wave {:>2} | dps {:>9} hp {:>9} rep {:>9} logi {:>9} | hull {} | fleet {:?} logi {:?} pl {} rp {} dr {} | lost {} | shards {} | base {} dmg {} ind {:>9} ({:.0}% of income) rescues {}",
                     fmt_time(t),
                     g.sector,
                     g.wave,
@@ -1457,9 +1747,15 @@ mod tests {
                     g.repairs,
                     g.drones,
                     lost,
-                    fmt(g.shards)
+                    fmt(g.shards),
+                    g.structure,
+                    g.structure_damage,
+                    fmt(g.industry()),
+                    from_industry / (from_combat + from_industry).max(1.0) * 100.0,
+                    g.rescues
                 );
                 next_report += if t < 4.0 * 3600.0 { 600.0 } else { 3600.0 };
+                (from_combat, from_industry) = (0.0, 0.0);
             }
         }
         if verbose {
@@ -1468,6 +1764,8 @@ mod tests {
                 .filter_map(|s| reached.iter().find(|r| r.0 >= *s).map(|r| format!("s{}@{}", s, fmt_time(r.1))))
                 .collect();
             println!("first reached: {}", firsts.join("  "));
+            let tiers: Vec<String> = anchored.iter().map(|(s, t)| format!("s{s}@{}", fmt_time(*t))).collect();
+            println!("first structure tiers: {}", tiers.join("  "));
             for (t, s, r) in jumps_at {
                 println!("jump at {} from sector {} for {} shards", fmt_time(t), s, r);
             }
@@ -1533,6 +1831,166 @@ mod tests {
         assert!((5..=10).contains(&g.best_sector), "15 min should reach sector 5-10, got {}", g.best_sector);
         let g = simulate(1.0, 5.0, false, true);
         assert!((18..=40).contains(&g.best_sector), "1 hour should reach sector 18-40, got {}", g.best_sector);
+    }
+
+    /// A run that has reached `sector` with money to spare.
+    fn rich(sector: u32) -> GameState {
+        GameState { sector, max_sector: sector, credits: 1e30, ..Default::default() }
+    }
+
+    #[test]
+    fn structures_anchor_at_sector_10_and_upgrade_every_10() {
+        let mut g = rich(9);
+        assert!(!g.buy_structure(), "no anchoring before sector 10");
+        g.max_sector = 10;
+        assert!(g.buy_structure());
+        assert_eq!((g.structure, g.structure_lines()), (1, 1));
+        assert!(g.blueprints[0].owned, "the tower comes with ore reprocessing");
+        assert_eq!(g.lines[0], Some(0));
+        assert!(!g.buy_structure(), "Medium needs sector 20");
+        for (sector, tier) in [(20, 2), (30, 3), (40, 4)] {
+            g.max_sector = sector;
+            assert!(g.buy_structure());
+            assert_eq!(g.structure, tier);
+        }
+        assert_eq!(g.structure_quote(), None);
+        assert!(!g.buy_structure());
+        let max: Vec<u32> = STRUCTURES.iter().map(|d| d.max_damage).collect();
+        assert_eq!(max, [2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn a_structure_absorbs_flagship_losses_until_its_last_point() {
+        let mut g = rich(15);
+        assert!(!g.can_rescue(), "no structure, no rescue");
+        g.buy_structure();
+        // a Control Tower (2 points) saves the run once
+        assert!(g.can_rescue());
+        g.wave = 7;
+        g.rescue();
+        assert_eq!((g.structure_damage, g.wave, g.rescues), (1, 1, 1));
+        assert!(!g.can_rescue(), "the last point would destroy it: the run ends");
+        // a Medium (3 points) saves it twice; damage carries through the upgrade
+        g.max_sector = 20;
+        g.buy_structure();
+        assert!(g.can_rescue());
+        g.rescue();
+        assert!(!g.can_rescue());
+        // the run ending takes the structure with it, but the stat stays
+        g.die();
+        assert_eq!((g.structure, g.structure_damage, g.lines, g.rescues), (0, 0, [None; MAX_LINES], 2));
+    }
+
+    #[test]
+    fn damage_repairs_one_point_per_10_sectors() {
+        let mut g = rich(20);
+        g.buy_structure();
+        g.buy_structure();
+        g.rescue();
+        g.rescue();
+        assert_eq!(g.sectors_to_repair(), Some(10));
+        let pass = |g: &mut GameState, n: u32| {
+            for _ in 0..n {
+                g.wave = WAVES_PER_SECTOR;
+                assert!(g.wave_cleared());
+            }
+        };
+        pass(&mut g, 9);
+        assert_eq!((g.structure_damage, g.sectors_to_repair()), (2, Some(1)));
+        pass(&mut g, 1);
+        assert_eq!((g.structure_damage, g.sectors_to_repair()), (1, Some(10)));
+        pass(&mut g, 10);
+        assert_eq!((g.structure_damage, g.sectors_to_repair()), (0, None));
+        // progress only builds while there is damage to repair
+        pass(&mut g, 7);
+        g.rescue();
+        assert_eq!(g.sectors_to_repair(), Some(10));
+    }
+
+    #[test]
+    fn industry_follows_lines_blueprints_research_and_damage() {
+        let mut g = rich(10);
+        assert_eq!(g.industry(), 0.0);
+        g.buy_structure();
+        let tower = g.industry();
+        assert!(tower > 0.0);
+        // pays a fixed share of the sector's wave credits, so it keeps pace with depth
+        let deeper = GameState { sector: 30, ..g.clone() };
+        assert!((deeper.industry() / tower - wave_credits(30) / wave_credits(10)).abs() < 1e-9);
+        // blueprints wait for a Medium structure
+        assert_eq!(g.blueprint_quote(1), None);
+        assert!(!g.buy_blueprint(1));
+        assert_eq!(g.blueprint_quote(0), None, "a tower has no labs to research in");
+        g.max_sector = 20;
+        g.buy_structure();
+        assert!(g.buy_blueprint(2));
+        assert!(g.running(0) && g.running(2), "a new blueprint starts on the free line");
+        assert!(g.buy_blueprint(1));
+        assert!(!g.running(1), "both lines are busy");
+        // research raises output up to the structure's cap
+        let before = g.industry();
+        for _ in 0..STRUCTURES[1].research_cap {
+            assert!(g.buy_blueprint(2));
+        }
+        assert_eq!(g.blueprint_quote(2), None, "research capped by a Medium's labs");
+        assert!(g.industry() > before);
+        assert_eq!(g.blueprints[2].level, 3);
+        // damage cuts output
+        let healthy = g.industry();
+        g.rescue();
+        assert!((g.industry() / healthy - (1.0 - DAMAGE_OUTPUT_PENALTY)).abs() < 1e-9);
+        // an upgrade opens a line and starts the best idle blueprint on it
+        g.max_sector = 30;
+        g.buy_structure();
+        assert!(g.running(1));
+        assert!(g.blueprint_quote(2).is_some(), "a Large's labs research further");
+    }
+
+    #[test]
+    fn lines_cycle_through_idle_blueprints() {
+        let mut g = rich(20);
+        g.buy_structure();
+        g.buy_structure();
+        g.buy_blueprint(1);
+        g.buy_blueprint(2);
+        assert_eq!(&g.lines[..2], &[Some(0), Some(1)]);
+        // line 0 moves past what line 1 runs, to idle, then back round
+        assert!(g.cycle_line(0));
+        assert_eq!(g.lines[0], Some(2));
+        assert!(g.cycle_line(0));
+        assert_eq!(g.lines[0], None);
+        assert!(g.cycle_line(0));
+        assert_eq!(g.lines[0], Some(0));
+        assert!(!g.cycle_line(2), "a Medium has two lines");
+    }
+
+    #[test]
+    fn warp_jump_leaves_the_structure_behind() {
+        let mut g = rich(45);
+        g.buy_structure();
+        g.rescue();
+        g.warp_jump();
+        assert_eq!((g.structure, g.structure_damage), (0, 0));
+        assert!(g.blueprints.iter().all(|b| !b.owned));
+    }
+
+    #[test]
+    fn old_saves_load_without_a_structure() {
+        let g: GameState = serde_json::from_str(r#"{"credits": 5.0, "sector": 30}"#).unwrap();
+        assert_eq!((g.structure, g.lines), (0, [None; MAX_LINES]));
+        let mut g = rich(20);
+        g.buy_structure();
+        g.buy_structure();
+        g.buy_blueprint(2);
+        let back: GameState = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        assert_eq!((back.structure, back.lines, back.blueprints), (g.structure, g.lines, g.blueprints));
+    }
+
+    #[test]
+    fn a_careful_player_runs_a_medium_structure_within_the_hour() {
+        let g = simulate(1.0, 5.0, false, true);
+        assert!(g.structure >= 2, "expected a Bastion by the hour, got tier {}", g.structure);
+        assert!(g.industry() > 0.0);
     }
 
     #[test]

@@ -64,6 +64,7 @@ rustup installs it automatically.
   - **Logi**: Hull Plating and Local Repairs for the flagship, plus three
     logistics hulls (Logi Frigate, Logi Cruiser, Force Auxiliary) that beam
     repairs onto whichever ship is hurt worst.
+  - **Base**: your structure and its blueprints (see Structures below).
   - **Tech**: Warp Jump and shard research.
 - Buy modes: x1 / x10 / x100 / MAX.
 - **Abilities** (bottom left, keys **1 2 3**): Overcharge (x5 clicks),
@@ -74,11 +75,37 @@ rustup installs it automatically.
   strength by sector 12. Losses are permanent: a destroyed escort or logi hull
   takes its share of the class's levels with it (one of three interceptors at
   level 30 costs 10 levels), and you have to buy them again. If the
-  **flagship** is destroyed the run is over: you bank half the shards a Warp
+  **flagship** is destroyed (and no structure can take the hit) the run is over: you bank half the shards a Warp
   Jump would have paid and start again. The hull
   bar (bottom right) shows repairs vs incoming damage per second. Press **R**
   (or the retreat button) to warp out: back to wave 1, fully repaired. The
   fleet also patches up 10% between waves.
+- **Structures** (from sector 10): anchor a Control Tower in the Base tab.
+  It runs production lines that earn credits on their own, scaled to how deep
+  you are. Every 10 sectors it can grow a size, and only while docked:
+
+  | Structure | Size | From sector | Lines | Damage points | Research cap |
+  | --- | --- | --- | --- | --- | --- |
+  | Control Tower | Small | 10 | 1 | 2 | - |
+  | Bastion | Medium | 20 | 2 | 3 | Lv 3 |
+  | Citadel | Large | 30 | 3 | 4 | Lv 5 |
+  | Starhold | Very Large | 40 | 4 | 5 | Lv 8 |
+
+  - After every boss the fleet **docks** at the structure: every hull is
+    repaired, and you can upgrade, buy and research blueprints, and click a
+    production line to change what it builds. **Space** or the Undock button
+    leaves (it also undocks by itself after 20s).
+  - **Blueprints** open with a Medium structure. Each one makes a product
+    worth more than the last, and bigger structures unlock better ones
+    (Ore Reprocessing up to Drive Yards). Research raises a blueprint's
+    output up to the structure's cap.
+  - **Rescue**: when the flagship is destroyed with a structure anchored, the
+    crew escapes to it instead. The structure takes a damage point (you can
+    see the breaches and fires on it), the sector restarts at wave 1, and
+    each damage point cuts industry by 15%. The loss that uses its last
+    point destroys it and ends the run. Damage repairs one point per 10
+    sectors cleared.
+  - Structures, blueprints and lines reset with the run (death or Warp Jump).
 - **Enemy repairs**: gunships, warships and especially bosses repair
   themselves, so too little damage can never kill them. From sector 8 waves
   bring a logistics ship (lime glow) that repairs its allies, and from sector
@@ -124,6 +151,7 @@ src/battle.rs    waves, enemies (incl. their repairs and logi), damage, projecti
 src/survival.rs  ship HP, hits, repairs, hull losses, retreat, flagship death
 src/fleet.rs     formation, ship arrival, per-faction weapon fire
 src/ui.rs        HUD, shop panel, modals, toasts
+src/structure.rs structure industry, docking, rescue, dock overlay
 src/fx.rs        explosions, particles, damage numbers, credit chips
 src/backdrop.rs  parallax stars, nebulae, planets
 src/save.rs      save slots, autosave, legacy save migration
@@ -145,7 +173,7 @@ set of ships while iterating:
 
 ```sh
 A=/Applications/Aseprite.app/Contents/MacOS/aseprite
-for s in ships fx backdrop ui icon; do $A --batch --script art/scripts/$s.lua; done
+for s in ships fx backdrop ui icon structures; do $A --batch --script art/scripts/$s.lua; done
 scripts/make_icns.sh # app icon PNGs -> assets/icon/VoidArmada.icns
 python3 art/sfx.py   # sound effects -> assets/sfx/*.wav
 ```
@@ -164,7 +192,8 @@ cargo test --release simulate_progression -- --ignored --nocapture  # 24h auto-p
 - `VOID_ARMADA_SAVE=<dir>`: use another save directory (holds slot1-3.json).
 - `VOID_ARMADA_SLOT=<1-3>`: skip the title menu and play that slot.
 - `VOID_ARMADA_DEBUG=1`: F1 credits, F2 +5 sectors, F3 +100 shards, F4 boss
-  wave (F2 and F4 clear the field so the next wave matches), F12 screenshot.
+  wave (F2 and F4 clear the field so the next wave matches), F6 destroy the
+  flagship (tests rescues and death), F12 screenshot.
 - `VOID_ARMADA_SCRIPT=<file>`: replay scripted input (window-level cursor and
   button events) for end-to-end tests. Pair it with `VOID_ARMADA_SHOTS=<dir>`
   for screenshots. Scripted runs keep the window on top, since macOS stops

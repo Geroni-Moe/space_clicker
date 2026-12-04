@@ -1,6 +1,7 @@
 //! The player's side of the fight: ship HP, enemy hits, local and logistics
 //! repairs, escorts being destroyed for good, retreating, and the destruction
-//! of the flagship that ends a run.
+//! of the flagship: a structure takes the crew in (and a damage point), and
+//! without one, or on its last point, the run ends.
 
 use bevy::prelude::*;
 
@@ -12,6 +13,7 @@ use crate::economy::{ESCORT_LOCAL_REP, LOGI_BASE, LOGI_CLASSES, REGROUP_HEAL, SH
 use crate::fleet::FleetShip;
 use crate::fx::{NumberStyle, burst, damage_number, explosion};
 use crate::save::Saves;
+use crate::structure::{Dock, DockAt, DockReason};
 use crate::ui::{Modal, Toast, UiState};
 use crate::{Game, Shake, in_battle};
 
@@ -83,6 +85,8 @@ pub struct Death {
     pub gained: f64,
     pub sector: u32,
     pub deepest: u32,
+    /// Tier of the structure destroyed with the flagship (0 = there was none).
+    pub structure: u32,
 }
 
 #[derive(Component)]
@@ -146,6 +150,7 @@ fn apply_hits(
     mut ships: Query<(Entity, &mut FleetShip)>,
     mut sfx: MessageWriter<Sfx>,
     mut toast: MessageWriter<Toast>,
+    mut dock: MessageWriter<DockAt>,
     god: Option<Res<crate::debug::GodMode>>,
 ) {
     if god.is_some() {
@@ -155,7 +160,7 @@ fn apply_hits(
     let evasion = game.state.escort_evasion();
     for hit in hits.read() {
         let Ok((_, mut ship)) = ships.get_mut(hit.target) else { continue };
-        if !ship.active() || game.dead {
+        if !ship.active() || game.dead || game.docked {
             continue;
         }
         if ship.class.is_some() && evasion > 0.0 && rand::random_bool(evasion) {
@@ -194,9 +199,22 @@ fn apply_hits(
                 };
                 toast.write(Toast::danger(format!("{} LOST", name.to_uppercase()), sub));
             }
+            None if game.state.can_rescue() => {
+                // the structure takes the crew in: a damage point instead of the run
+                ship.lost = true;
+                game.state.rescue();
+                game.docked = true;
+                saves.save(&game.state);
+                commands.entity(hit.target).despawn();
+                explosion(&mut commands, &art, ship.pos, 60.0, &mut sfx);
+                burst(&mut commands, &art, "explosion_big", ship.pos + Vec2::new(10.0, 4.0), 32.0, 10.0);
+                shake.0 = 1.0;
+                sfx.write(Sfx("death"));
+                dock.write(DockAt { reason: DockReason::Rescue, repaired: false });
+            }
             None => {
                 game.dead = true;
-                *death = Death { sector: game.state.sector, deepest: game.state.max_sector, ..default() };
+                *death = Death { sector: game.state.sector, deepest: game.state.max_sector, structure: game.state.structure, ..default() };
                 // bank the outcome now (saves write the dead run from here on),
                 // so quitting mid-sequence can't dodge it
                 let mut after = game.state.clone();
@@ -351,9 +369,10 @@ fn track_vitals(time: Res<Time>, mut v: ResMut<Vitals>) {
     v.rep_acc = 0.0;
 }
 
-fn show_ships(time: Res<Time>, mut ships: Query<(&mut FleetShip, &mut Sprite, &mut Visibility)>) {
+fn show_ships(time: Res<Time>, dock: Res<Dock>, mut ships: Query<(&mut FleetShip, &mut Sprite, &mut Visibility)>) {
     for (mut ship, mut sprite, mut vis) in &mut ships {
-        let want = if ship.active() { Visibility::Inherited } else { Visibility::Hidden };
+        // docked ships wait inside the structure
+        let want = if ship.active() && !dock.open { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {
             *vis = want;
         }

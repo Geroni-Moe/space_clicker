@@ -1,7 +1,7 @@
 //! Developer helpers, all opt-in through environment variables:
 //!
 //! - `VOID_ARMADA_DEBUG=1`: F1 +credits, F2 +5 sectors, F3 +shards, F4 skip to
-//!   the boss wave (F2/F4 clear the field), F12 screenshot.
+//!   the boss wave (F2/F4 clear the field), F6 destroy the flagship, F12 screenshot.
 //! - `VOID_ARMADA_SHOTS=<dir>`: where screenshots go; with `VOID_ARMADA_SHOT_EVERY=<secs>`
 //!   one is also taken periodically.
 //! - `VOID_ARMADA_QUIT_AFTER=<secs>`: exit (saving) after that long.
@@ -22,6 +22,8 @@ use bevy::window::{CursorMoved, PrimaryWindow, WindowEvent};
 use std::collections::VecDeque;
 
 use crate::battle::{Battle, Enemy};
+use crate::fleet::FleetShip;
+use crate::survival::Hit;
 use crate::{AppState, Game};
 
 pub struct DebugPlugin;
@@ -66,8 +68,15 @@ fn cheats(
     mut game: ResMut<Game>,
     mut battle: ResMut<Battle>,
     enemies: Query<Entity, With<Enemy>>,
+    ships: Query<(Entity, &FleetShip)>,
+    mut hits: MessageWriter<Hit>,
     mut commands: Commands,
 ) {
+    if keys.just_pressed(KeyCode::F6)
+        && let Some((flagship, ship)) = ships.iter().find(|(_, s)| s.class.is_none())
+    {
+        hits.write(Hit { target: flagship, amount: ship.hp + 1.0 });
+    }
     // jumping sector or wave clears the field so the next spawn matches it
     if keys.any_just_pressed([KeyCode::F2, KeyCode::F4]) {
         for e in &enemies {
@@ -166,6 +175,7 @@ fn key_code(name: &str) -> KeyCode {
         "f2" => KeyCode::F2,
         "f3" => KeyCode::F3,
         "f4" => KeyCode::F4,
+        "f6" => KeyCode::F6,
         "r" => KeyCode::KeyR,
         "esc" => KeyCode::Escape,
         other => panic!("unknown key {other}"),

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use std::collections::HashMap;
 
 use crate::AppState;
-use crate::economy::{FACTION_KEYS, HULL_KINDS, Race, hull_key};
+use crate::economy::{FACTION_KEYS, HULL_KINDS, MAX_STRUCTURE_TIER, Race, STRUCTURES, hull_key};
 
 pub struct ArtPlugin;
 
@@ -97,6 +97,14 @@ pub fn portrait_size(size: Vec2, max: Vec2) -> Vec2 {
     size * k
 }
 
+/// Frames in every structure sheet: lights blink and fires flicker.
+pub const STRUCTURE_FRAMES: usize = 4;
+
+/// A structure tier (1..=4) showing `damage` points; at its max damage it is a wreck.
+pub fn structure_sheet(tier: u32, damage: u32) -> String {
+    format!("structure_{}_{}", tier.clamp(1, MAX_STRUCTURE_TIER), damage)
+}
+
 pub fn enemy_logi_sheet(faction: usize) -> String {
     format!("enemy_{}_logi", FACTION_KEYS[faction])
 }
@@ -161,12 +169,17 @@ fn registry() -> Vec<(String, usize)> {
     for (name, frames) in fx {
         v.push((name.to_string(), frames));
     }
+    for (i, d) in STRUCTURES.iter().enumerate() {
+        for damage in 0..=d.max_damage {
+            v.push((structure_sheet(i as u32 + 1, damage), STRUCTURE_FRAMES));
+        }
+    }
     v.push(("planet_lava".into(), 1));
     v.push(("planet_jungle".into(), 1));
     v
 }
 
-pub const UI_IMAGES: [&str; 30] = [
+pub const UI_IMAGES: [&str; 32] = [
     "panel",
     "header",
     "button",
@@ -197,6 +210,8 @@ pub const UI_IMAGES: [&str; 30] = [
     "icon_repair",
     "icon_retreat",
     "icon_menu",
+    "icon_structure",
+    "icon_blueprint",
 ];
 
 fn load(mut commands: Commands, server: Res<AssetServer>) {

@@ -13,6 +13,7 @@ mod fleet;
 mod fx;
 mod menu;
 mod save;
+mod structure;
 mod survival;
 mod ui;
 mod view;
@@ -55,6 +56,9 @@ pub struct Game {
     pub paused: bool,
     /// Set from the moment the flagship is destroyed until the run restarts.
     pub dead: bool,
+    /// Back at the structure (after a boss, or towed home after losing the
+    /// flagship): the battle waits until the fleet undocks.
+    pub docked: bool,
 }
 
 impl Game {
@@ -84,10 +88,10 @@ impl Game {
         true
     }
 
-    /// Battle runs only once a faction is chosen, with no jump, dialog or
-    /// death sequence in progress.
+    /// Battle runs only once a faction is chosen, with no jump, dialog,
+    /// death sequence or docking in progress.
     pub fn in_battle(&self) -> bool {
-        self.state.race_chosen && !self.warping && !self.paused && !self.dead
+        self.state.race_chosen && !self.warping && !self.paused && !self.dead && !self.docked
     }
 }
 
@@ -166,6 +170,7 @@ fn main() {
             fleet::FleetPlugin,
             battle::BattlePlugin,
             survival::SurvivalPlugin,
+            structure::StructurePlugin,
             fx::FxPlugin,
             ui::UiPlugin,
             menu::MenuPlugin,

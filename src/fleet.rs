@@ -153,7 +153,7 @@ fn sync_fleet(
     mut ships: Query<(Entity, &mut FleetShip, &mut Sprite, &mut Anim)>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    if !game.state.race_chosen || game.warping || game.dead {
+    if !game.state.race_chosen || game.warping || game.dead || game.docked {
         return;
     }
     let race = game.state.race;

@@ -25,11 +25,14 @@ do
   LIGHT = { LIGHT[1] / l, LIGHT[2] / l, LIGHT[3] / l }
 end
 
-function F.new(w, h, glow)
+--- margin: room behind the hull for engine flames (default MARGIN; 0 for
+--- things that never fly, like structures).
+function F.new(w, h, glow, margin)
+  margin = margin or MARGIN
   local s = setmetatable({}, F)
   s.w, s.h = w, h
-  s.ox, s.oy = MARGIN + 2, 3
-  s.W, s.H = w + MARGIN + 6, h + 6
+  s.ox, s.oy = margin + 2, 3
+  s.W, s.H = w + margin + 6, h + 6
   s.img = px.image(s.W, s.H)
   s.glowRamp = glow
   s.engines, s.glows, s.post = {}, {}, {}

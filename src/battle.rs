@@ -9,6 +9,7 @@ use crate::audio::Sfx;
 use crate::economy::{Ability, LOGI_BASE, WAVES_PER_SECTOR, boss_name, faction, flagship_aggro, sector_name, ship_count, wave_enemies};
 use crate::fleet::{FleetShip, flagship_muzzle};
 use crate::fx::{Anim, Fade, NumberStyle, burst, coins, damage_number, explosion};
+use crate::structure::{DockAt, DockReason};
 use crate::survival::{Hit, Regroup};
 use crate::ui::Toast;
 use crate::{AppState, Field, Game, MainCamera, Shake, in_battle};
@@ -148,6 +149,7 @@ fn waves(
     mut toast: MessageWriter<Toast>,
     mut sfx: MessageWriter<Sfx>,
     mut regroup: MessageWriter<Regroup>,
+    mut dock: MessageWriter<DockAt>,
 ) {
     if enemies.iter().any(|e| e.hp > 0.0) {
         return;
@@ -156,10 +158,16 @@ fn waves(
         // the field just emptied: was it cleared or did the boss escape?
         if game.state.sector == sector && game.state.wave == wave {
             regroup.write(Regroup);
+            let damage = game.state.structure_damage;
             if game.state.wave_cleared() {
                 let s = game.state.sector;
                 toast.write(Toast::big(format!("Sector {s}"), sector_name(s).to_string()));
                 sfx.write(Sfx("sector"));
+                // after every boss the fleet returns to its structure
+                if game.state.structure > 0 {
+                    game.docked = true;
+                    dock.write(DockAt { reason: DockReason::Sector, repaired: game.state.structure_damage < damage });
+                }
             }
             battle.intermission = 0.9;
         } else {
