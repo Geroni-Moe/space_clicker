@@ -9,6 +9,7 @@ mod backdrop;
 mod battle;
 mod debug;
 mod economy;
+mod embed;
 mod fleet;
 mod fx;
 mod menu;
@@ -18,6 +19,7 @@ mod survival;
 mod ui;
 mod view;
 
+use bevy::asset::AssetMetaCheck;
 use bevy::prelude::*;
 use bevy::render::view::Msaa;
 use bevy::window::{PresentMode, WindowLevel, WindowResizeConstraints, WindowResolution};
@@ -141,23 +143,26 @@ pub fn in_battle(game: Res<Game>) -> bool {
 }
 
 fn main() {
+    let window = WindowPlugin {
+        primary_window: Some(Window {
+            title: "Void Armada".into(),
+            resolution: WindowResolution::new(1280, 800),
+            resize_constraints: WindowResizeConstraints { min_width: 640.0, min_height: 400.0, ..default() },
+            // scripted test runs stay on top: macOS stops presenting
+            // frames for covered windows, which blanks screenshots
+            window_level: if std::env::var("VOID_ARMADA_SCRIPT").is_ok() { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal },
+            // perf runs measure the real frame cost, not the display's refresh cap
+            present_mode: if std::env::var("VOID_ARMADA_PERF").is_ok() { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
+            ..default()
+        }),
+        ..default()
+    };
+    // the assets are compiled in (see embed.rs), so there are no .meta files to look for
+    let assets = AssetPlugin { meta_check: AssetMetaCheck::Never, ..default() };
     App::new()
-        .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(AssetPlugin { file_path: asset_root(), ..default() }).set(
-            WindowPlugin {
-                primary_window: Some(Window {
-                    title: "Void Armada".into(),
-                    resolution: WindowResolution::new(1280, 800),
-                    resize_constraints: WindowResizeConstraints { min_width: 640.0, min_height: 400.0, ..default() },
-                    // scripted test runs stay on top: macOS stops presenting
-                    // frames for covered windows, which blanks screenshots
-                    window_level: if std::env::var("VOID_ARMADA_SCRIPT").is_ok() { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal },
-                    // perf runs measure the real frame cost, not the display's refresh cap
-                    present_mode: if std::env::var("VOID_ARMADA_PERF").is_ok() { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
-                    ..default()
-                }),
-                ..default()
-            },
-        ))
+        // replaces the file reader, so it goes before DefaultPlugins builds the asset server
+        .add_plugins(embed::EmbeddedAssetsPlugin)
+        .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(assets).set(window))
         .insert_resource(ClearColor(Color::srgb_u8(7, 8, 15)))
         .init_state::<AppState>()
         .init_resource::<Field>()
@@ -181,19 +186,6 @@ fn main() {
         .add_systems(Update, (track_field, tick_abilities, set_window_icon))
         .add_systems(PostUpdate, apply_shake.before(TransformSystems::Propagate))
         .run();
-}
-
-/// Where the game's assets are: inside a macOS app bundle
-/// (`Contents/Resources/assets`), next to the executable, or else the source tree's.
-fn asset_root() -> String {
-    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let candidates = exe_dir.iter().flat_map(|d| [d.join("../Resources/assets"), d.join("assets")]);
-    for dir in candidates {
-        if dir.is_dir() {
-            return dir.to_string_lossy().into_owned();
-        }
-    }
-    concat!(env!("CARGO_MANIFEST_DIR"), "/assets").to_string()
 }
 
 /// Dock icon for runs outside an app bundle (a bundle uses its .icns).

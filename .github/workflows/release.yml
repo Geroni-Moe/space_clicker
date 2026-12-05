@@ -2,7 +2,8 @@
 # - Every push to main and every pull request: lint, test, and build all three
 #   (the builds are kept as workflow artifacts for a week).
 # - A pushed tag like v0.2.0: the same, then a GitHub Release with the three
-#   downloads attached. The tag must match the version in Cargo.toml.
+#   downloads attached, one per platform: VoidArmada.exe, VoidArmada-macOS.dmg
+#   and VoidArmada-linux-x86_64.tar.gz. The tag must match the version in Cargo.toml.
 name: Build and release
 
 on:
@@ -40,18 +41,16 @@ jobs:
         include:
           - name: macOS
             os: macos-latest
-            bundle: |
-              scripts/bundle_macos.sh --universal
-              ditto -c -k --keepParent "dist/Void Armada.app" dist/VoidArmada-macos.zip
-            file: dist/VoidArmada-macos.zip
+            bundle: scripts/bundle_macos.sh --universal --dmg
+            file: dist/VoidArmada-macOS.dmg
           - name: Windows
             # cross-compiled with MinGW, the same way as a local build
             os: ubuntu-22.04
             bundle: |
-              sudo apt-get update && sudo apt-get install -y mingw-w64 zip
+              sudo apt-get update && sudo apt-get install -y mingw-w64
               rustup target add x86_64-pc-windows-gnu
               scripts/bundle_windows.sh
-            file: dist/VoidArmada-windows.zip
+            file: dist/VoidArmada.exe
           - name: Linux
             # the oldest supported runner, so the binary runs on older distros' glibc
             os: ubuntu-22.04

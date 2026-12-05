@@ -7,23 +7,19 @@ escalating enemy fleets.
 
 ## Download
 
-Get the latest build for your system from the
+Get the one file for your system from the
 [Releases page](https://github.com/Geroni-Moe/space_clicker/releases/latest).
+Everything the game needs is built into it.
 
-- **macOS** (Apple Silicon and Intel, macOS 11+): unzip
-  `VoidArmada-macos.zip` and move **Void Armada** to Applications. The app
-  is not notarized by Apple, so the first launch is blocked: open it once,
-  then go to **System Settings > Privacy & Security** and click
-  **Open Anyway**.
-- **Windows** (64-bit): unzip `VoidArmada-windows.zip` and run
-  `VoidArmada.exe`. If SmartScreen warns about an unrecognized app, click
-  **More info > Run anyway**.
+- **Windows** (64-bit): download `VoidArmada.exe` and run it. If SmartScreen
+  warns about an unrecognized app, click **More info > Run anyway**.
+- **macOS** (Apple Silicon and Intel, macOS 11+): open `VoidArmada-macOS.dmg`
+  and drag **Void Armada** onto Applications. The app is not notarized by
+  Apple, so the first launch is blocked: open it once, then go to
+  **System Settings > Privacy & Security** and click **Open Anyway**.
 - **Linux** (x86_64): extract `VoidArmada-linux-x86_64.tar.gz` and run
   `./void_armada`. Needs Vulkan graphics drivers and ALSA (`libasound2`),
   which most desktop distros already have.
-
-Keep the `assets` folder next to the game; it holds the sprites, sounds and
-fonts.
 
 ### Publishing a release
 
@@ -33,7 +29,10 @@ Bump `version` in `Cargo.toml`, commit, then tag and push:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-GitHub Actions builds all three platforms and publishes the release.
+GitHub Actions builds all three platforms and publishes the release with
+`VoidArmada.exe`, `VoidArmada-macOS.dmg` and `VoidArmada-linux-x86_64.tar.gz`.
+The same files come from `scripts/bundle_windows.sh`,
+`scripts/bundle_macos.sh --universal --dmg` and `scripts/bundle_linux.sh`.
 
 ## Build from source
 
@@ -114,7 +113,7 @@ rustup installs it automatically.
   is +10% damage, and shards also buy permanent research. After a jump you
   pick your faction again.
 - **Title menu**: Continue (the most recently played slot), New Game, Load
-  Game, Quit. There are three save slots; starting a new game in a used slot
+  Game, Credits (with the font licenses), Quit. There are three save slots; starting a new game in a used slot
   asks before overwriting it.
 - **Esc** in game (or the menu button at the top right) pauses and opens the
   menu: Resume, Save, Save & Quit to Title, Save & Exit. Esc again resumes.
@@ -155,13 +154,14 @@ src/structure.rs structure industry, docking, rescue, dock overlay
 src/fx.rs        explosions, particles, damage numbers, credit chips
 src/backdrop.rs  parallax stars, nebulae, planets
 src/save.rs      save slots, autosave, legacy save migration
-src/menu.rs      title screen and save-slot pages
+src/embed.rs     serves the sprites, sounds and fonts compiled into the binary
+src/menu.rs      title screen, save-slot pages, credits and font licenses
 src/view.rs      display settings: windowed/fullscreen, resolution, UI scaling
 src/debug.rs     opt-in dev/test hooks (see below)
 art/scripts/     Aseprite Lua scripts that generate every sprite
 art/ships/       one file per faction (and enemies.lua): a function per hull
 art/lib/forge.lua  ship builder: lit, bevelled parts, glows, engine flames
-assets/          generated PNGs, synthesized WAVs, fonts (OFL)
+assets/          generated PNGs, synthesized WAVs, fonts (OFL); build.rs compiles them in
 ```
 
 ## Regenerating art and sound
@@ -209,4 +209,6 @@ cargo test --release simulate_progression -- --ignored --nocapture  # 24h auto-p
 The code and art are released under the [MIT License](LICENSE).
 
 The bundled fonts, Silkscreen and Pixelify Sans, are not covered by that
-license: both use the SIL Open Font License (see `assets/fonts/`).
+license: both use the SIL Open Font License (see `assets/fonts/`). Since releases are
+a single file, the game shows those notices and license texts under
+**Credits** on the title screen.

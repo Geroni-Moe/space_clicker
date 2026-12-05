@@ -1,7 +1,8 @@
-//! Title screen: Continue, New Game, Load Game and Quit over the drifting
-//! backdrop, with three save slots. Choosing a slot loads it (or starts it
-//! fresh) and enters the game.
+//! Title screen: Continue, New Game, Load Game, Credits and Quit over the
+//! drifting backdrop, with three save slots. Choosing a slot loads it (or
+//! starts it fresh) and enters the game.
 
+use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
@@ -25,7 +26,7 @@ impl Plugin for MenuPlugin {
             .insert_resource(AutoSlot(auto_slot()))
             .add_observer(on_menu_activate)
             .add_systems(OnEnter(AppState::Menu), (enter_menu, spawn_drifters))
-            .add_systems(Update, (rebuild, style_menu, drift, back_key).chain().run_if(in_state(AppState::Menu)));
+            .add_systems(Update, (rebuild, style_menu, drift, back_key, scroll_credits).chain().run_if(in_state(AppState::Menu)));
     }
 }
 
@@ -42,6 +43,8 @@ enum MenuPage {
     Slots(Mode),
     /// Confirm overwriting an occupied slot with a new game.
     Confirm(usize),
+    /// Who made the game, and the font licenses (they travel inside the binary).
+    Credits,
 }
 
 /// What's in each slot, read when the menu opens.
@@ -57,6 +60,7 @@ enum MenuAction {
     Continue,
     NewGame,
     LoadGame,
+    Credits,
     Quit,
     Slot(usize),
     Back,
@@ -132,6 +136,7 @@ fn on_menu_activate(
                 sound = "deny";
             }
         }
+        MenuAction::Credits => *page = MenuPage::Credits,
         MenuAction::Quit => {
             exit.write(AppExit::Success);
         }
@@ -252,7 +257,12 @@ fn rebuild(mut commands: Commands, art: Res<Art>, page: Res<MenuPage>, slots: Re
                     p.spawn(body(&art, format!("Slot {} - {}", slot + 1, summary(state)), 14.0, GOLD));
                 });
             }
-            for (a, text) in [(MenuAction::NewGame, "New Game"), (MenuAction::LoadGame, "Load Game"), (MenuAction::Quit, "Quit")] {
+            for (a, text) in [
+                (MenuAction::NewGame, "New Game"),
+                (MenuAction::LoadGame, "Load Game"),
+                (MenuAction::Credits, "Credits"),
+                (MenuAction::Quit, "Quit"),
+            ] {
                 p.spawn(menu_button(&art, a, tall(360.0, 52.0))).with_children(|p| {
                     p.spawn(label(&art, text, 16.0, WHITE));
                 });
@@ -300,6 +310,7 @@ fn rebuild(mut commands: Commands, art: Res<Art>, page: Res<MenuPage>, slots: Re
                 p.spawn(label(&art, "Back", 16.0, WHITE));
             });
         }
+        MenuPage::Credits => credits_page(p, &art),
         MenuPage::Confirm(i) => {
             p.spawn((
                 chrome(&art, "panel", 16.0),
@@ -339,6 +350,99 @@ fn rebuild(mut commands: Commands, art: Res<Art>, page: Res<MenuPage>, slots: Re
             });
         }
     });
+}
+
+/// The game's own license, and each font's copyright notice and license text.
+/// The fonts' Open Font License asks for both to travel with every copy; the
+/// release is a single file, so they are shown here.
+const MIT: &str = include_str!("../LICENSE");
+const FONT_LICENSES: [(&str, &str); 2] = [
+    ("Silkscreen", include_str!("../assets/fonts/OFL-Silkscreen.txt")),
+    ("Pixelify Sans", include_str!("../assets/fonts/OFL-PixelifySans.txt")),
+];
+
+/// The scrolling box holding the license texts.
+#[derive(Component)]
+struct CreditsScroll;
+
+fn credits_page(p: &mut ChildSpawnerCommands, art: &Art) {
+    // "Copyright (c) 2026 Geroni-Moe"
+    let owner = MIT.lines().find(|l| l.starts_with("Copyright")).unwrap_or_default();
+    p.spawn(bold(art, "CREDITS", 24.0, WHITE));
+    p.spawn((
+        chrome(art, "panel", 16.0),
+        Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(28)), row_gap: px(8), width: px(760), ..default() },
+    ))
+    .with_children(|p| {
+        p.spawn(bold(art, "VOID ARMADA", 16.0, CYAN));
+        p.spawn(body(art, format!("Code and art: {owner}. Released under the MIT License."), 14.0, WHITE));
+        p.spawn((bold(art, "FONTS", 16.0, CYAN), Node { margin: UiRect::top(px(12)), ..default() }));
+        for (name, text) in FONT_LICENSES {
+            // the URL is in the full notice below; here it would only wrap
+            let notice = text.lines().next().unwrap_or_default().split(" (").next().unwrap_or_default();
+            p.spawn(body(art, format!("{name}: {notice}"), 14.0, WHITE));
+        }
+        p.spawn(body(art, "Both are used under the SIL Open Font License 1.1. Scroll for the full text.", 14.0, DIM));
+        p.spawn((
+            Node {
+                height: px(300),
+                margin: UiRect::top(px(4)),
+                padding: UiRect::axes(px(14), px(10)),
+                flex_direction: FlexDirection::Column,
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+            ScrollPosition::default(),
+            CreditsScroll,
+        ))
+        .with_children(|p| {
+            for (name, text) in FONT_LICENSES {
+                p.spawn((bold(art, name.to_uppercase(), 14.0, GOLD), Node { margin: UiRect::vertical(px(8)), ..default() }));
+                p.spawn(body(art, text.replace('\r', "").trim_end().to_string(), 13.0, DIM));
+            }
+        });
+    });
+    p.spawn(menu_button(
+        art,
+        MenuAction::Back,
+        Node {
+            width: px(200),
+            height: px(44),
+            margin: UiRect::top(px(8)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+    ))
+    .with_children(|p| {
+        p.spawn(label(art, "Back", 16.0, WHITE));
+    });
+}
+
+/// Mouse wheel, arrow keys and Page Up/Down scroll the license texts.
+fn scroll_credits(
+    wheel: Res<AccumulatedMouseScroll>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut q: Query<(&mut ScrollPosition, &ComputedNode), With<CreditsScroll>>,
+) {
+    let Ok((mut pos, node)) = q.single_mut() else { return };
+    let line = 24.0;
+    let mut dy = -wheel.delta.y * if wheel.unit == MouseScrollUnit::Line { line } else { 1.0 };
+    for (key, step) in [(KeyCode::ArrowDown, line), (KeyCode::ArrowUp, -line), (KeyCode::PageDown, 240.0), (KeyCode::PageUp, -240.0)] {
+        if keys.just_pressed(key) {
+            dy += step;
+        }
+    }
+    if dy == 0.0 {
+        return;
+    }
+    // layout clamps only what it draws, so keep the stored position in range too
+    let max = ((node.content_size.y - node.size.y) * node.inverse_scale_factor).max(0.0);
+    let y = (pos.y + dy).clamp(0.0, max);
+    if pos.y != y {
+        pos.y = y;
+    }
 }
 
 fn slot_card(p: &mut ChildSpawnerCommands, art: &Art, i: usize, slot: Option<&GameState>, mode: Mode) {

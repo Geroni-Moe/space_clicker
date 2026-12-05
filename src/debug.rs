@@ -178,6 +178,10 @@ fn key_code(name: &str) -> KeyCode {
         "f6" => KeyCode::F6,
         "r" => KeyCode::KeyR,
         "esc" => KeyCode::Escape,
+        "up" => KeyCode::ArrowUp,
+        "down" => KeyCode::ArrowDown,
+        "pageup" => KeyCode::PageUp,
+        "pagedown" => KeyCode::PageDown,
         other => panic!("unknown key {other}"),
     }
 }

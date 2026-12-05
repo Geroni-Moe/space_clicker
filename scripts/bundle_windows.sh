@@ -1,7 +1,6 @@
 #!/bin/sh
-# Cross-compile a Windows release build and pack it as dist/VoidArmada-windows.zip:
-# VoidArmada.exe (icon embedded by build.rs) with the assets folder beside it.
-# Unzip anywhere on a Windows PC and run VoidArmada.exe.
+# Cross-compile a Windows release build as dist/VoidArmada.exe: one file, with
+# the sprites, sounds, fonts and icon compiled in. Download and run it.
 #
 # Needs the MinGW-w64 toolchain and the Rust target:
 #   brew install mingw-w64   (Debian/Ubuntu: apt install mingw-w64)
@@ -10,13 +9,6 @@ set -eu
 cd "$(dirname "$0")/.."
 TARGET=x86_64-pc-windows-gnu
 cargo build --release --target "$TARGET"
-OUT=dist/VoidArmada-windows
-rm -rf "$OUT" "$OUT.zip"
-mkdir -p "$OUT"
-cp "target/$TARGET/release/void_armada.exe" "$OUT/VoidArmada.exe"
-# the game reads sprites, sounds and fonts at runtime (the icon is compiled in)
-mkdir -p "$OUT/assets"
-cp -R assets/sprites assets/sfx assets/fonts "$OUT/assets/"
-cp LICENSE "$OUT/LICENSE.txt"
-(cd dist && zip -qr VoidArmada-windows.zip VoidArmada-windows)
-echo "wrote $OUT.zip"
+mkdir -p dist
+cp "target/$TARGET/release/void_armada.exe" dist/VoidArmada.exe
+echo "wrote dist/VoidArmada.exe"

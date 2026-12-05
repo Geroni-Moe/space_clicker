@@ -1,9 +1,10 @@
 #!/bin/sh
-# Build a release "Void Armada.app" in dist/: the binary in Contents/MacOS,
-# the game's assets in Contents/Resources, and the app icon. Ad-hoc signed
-# only (no Apple Developer ID).
-# Usage: scripts/bundle_macos.sh [--universal]
+# Build a release "Void Armada.app" in dist/ (the binary, with its assets
+# compiled in, and the app icon), ad-hoc signed only (no Apple Developer ID).
+# Usage: scripts/bundle_macos.sh [--universal] [--dmg]
 #   --universal  one binary for both Apple Silicon and Intel Macs (for releases)
+#   --dmg        also pack it as dist/VoidArmada-macOS.dmg, a disk image with
+#                the app beside an Applications link to drag it onto
 set -eu
 cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
@@ -11,7 +12,15 @@ scripts/make_icns.sh
 APP="dist/Void Armada.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-if [ "${1:-}" = "--universal" ]; then
+UNIVERSAL=0 DMG=0
+for arg in "$@"; do
+  case $arg in
+    --universal) UNIVERSAL=1 ;;
+    --dmg) DMG=1 ;;
+    *) echo "unknown option $arg" >&2; exit 2 ;;
+  esac
+done
+if [ "$UNIVERSAL" = 1 ]; then
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   cargo build --release --target aarch64-apple-darwin
   cargo build --release --target x86_64-apple-darwin
@@ -23,7 +32,6 @@ else
   cp target/release/void_armada "$APP/Contents/MacOS/void_armada"
 fi
 cp LICENSE "$APP/Contents/Resources/LICENSE"
-cp -R assets "$APP/Contents/Resources/assets"
 cp assets/icon/VoidArmada.icns "$APP/Contents/Resources/VoidArmada.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -49,3 +57,13 @@ PLIST
 # seal the whole bundle; Apple Silicon refuses to run an unsigned binary
 codesign --force --deep --sign - "$APP"
 echo "built $APP"
+if [ "$DMG" = 1 ]; then
+  STAGE=dist/dmg
+  rm -rf "$STAGE" dist/VoidArmada-macOS.dmg
+  mkdir -p "$STAGE"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -volname "Void Armada" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov dist/VoidArmada-macOS.dmg
+  rm -rf "$STAGE"
+  echo "wrote dist/VoidArmada-macOS.dmg"
+fi
