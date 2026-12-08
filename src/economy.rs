@@ -109,8 +109,10 @@ pub fn hull_key(kind: usize) -> &'static str {
 
 /// Share of hits on escorts that Rustborn hulls dodge.
 pub const RUSTBORN_EVASION: f64 = 0.25;
-/// A fresh flagship's hull and self-repair per second, before upgrades.
-pub const FLAGSHIP_BASE_HP: f64 = 120.0;
+/// A fresh flagship's hull and self-repair per second, before upgrades. The
+/// base hull is what lets a new player survive the first bosses before they
+/// learn to buy plating; deeper in, plating and refits dwarf it.
+pub const FLAGSHIP_BASE_HP: f64 = 300.0;
 pub const FLAGSHIP_BASE_REP: f64 = 2.0;
 /// Share of the run's shards kept when the flagship is destroyed.
 pub const DEATH_SHARD_SHARE: f64 = 0.5;
@@ -497,8 +499,13 @@ pub const BOSS_LOGI_REP: f64 = 0.012;
 /// Credits a wave pays, as a share of its total HP.
 pub const CREDIT_SHARE: f64 = 0.025;
 
+/// Credits a wave pays at least, per sector number. Early waves are too weak
+/// for CREDIT_SHARE alone to fund the upgrades their steep HP growth needs;
+/// this floor carries income until CREDIT_SHARE takes over around sector 10.
+pub const CREDIT_FLOOR_PER_SECTOR: f64 = 3.0;
+
 pub fn wave_credits(sector: u32) -> f64 {
-    (wave_hp(sector) * CREDIT_SHARE).max(2.0).round()
+    (wave_hp(sector) * CREDIT_SHARE).max(CREDIT_FLOOR_PER_SECTOR * sector.max(1) as f64).round()
 }
 
 pub fn boss_credits(sector: u32) -> f64 {
@@ -520,11 +527,56 @@ pub fn faction(sector: u32) -> usize {
 
 pub const FACTION_KEYS: [&str; 4] = ["crimson", "verdant", "void", "synod"];
 pub const FACTION_NAMES: [&str; 4] = ["Crimson Reavers", "Verdant Swarm", "Void Choir", "Iron Synod"];
-const BOSS_NAMES: [[&str; 4]; 4] = [
-    ["Warlord Kharr", "Butcher Vex", "Red Matriarch", "Scrapking Ordo"],
-    ["Brood Mother", "The Devourer", "Hive Lord Zzik", "Elder Spawn"],
-    ["Hollow Saint", "Choir Prime", "The Eclipse", "Null Oracle"],
-    ["Prime Arbiter", "Iron Cardinal", "The Engine-God", "Archon Vel"],
+/// One boss per sector of a faction's 10-sector block.
+const BOSS_NAMES: [[&str; 10]; 4] = [
+    [
+        "Warlord Kharr",
+        "Butcher Vex",
+        "Red Matriarch",
+        "Scrapking Ordo",
+        "Captain Grisk",
+        "The Flayed Baron",
+        "Hookjaw Mara",
+        "Admiral Sallow",
+        "Bloodtusk Rane",
+        "Old Ironteeth",
+    ],
+    [
+        "Brood Mother",
+        "The Devourer",
+        "Hive Lord Zzik",
+        "Elder Spawn",
+        "Rootmind Ka",
+        "The Spore Tyrant",
+        "Queen Thessil",
+        "Gnawing Bloom",
+        "The Chitin Saint",
+        "Mother of Husks",
+    ],
+    [
+        "Hollow Saint",
+        "Choir Prime",
+        "The Eclipse",
+        "Null Oracle",
+        "Cantor Vael",
+        "The Silent Bell",
+        "Lady of Echoes",
+        "The Last Hymn",
+        "Abyssal Deacon",
+        "Starless Psalm",
+    ],
+    [
+        "Prime Arbiter",
+        "Iron Cardinal",
+        "The Engine-God",
+        "Archon Vel",
+        "Magistrate Ten",
+        "Brass Confessor",
+        "Overseer Kade",
+        "Unit Sixty-Six",
+        "Auditor Rhel",
+        "The Final Decree",
+    ],
 ];
 const SECTOR_NAMES: [&str; 20] = [
     "Ashen Reach",
@@ -550,7 +602,7 @@ const SECTOR_NAMES: [&str; 20] = [
 ];
 
 pub fn boss_name(sector: u32) -> &'static str {
-    BOSS_NAMES[faction(sector)][((sector / 10) as usize / 4) % 4]
+    BOSS_NAMES[faction(sector)][(sector.max(1) as usize - 1) % 10]
 }
 
 pub fn sector_name(sector: u32) -> &'static str {
@@ -1307,7 +1359,9 @@ pub fn fmt(v: f64) -> String {
         if v.abs() < 10.0 && v.fract().abs() > 0.05 {
             return format!("{:.1}", v);
         }
-        return format!("{:.0}", v.floor());
+        // floor so a balance never shows more than it holds, but forgive float
+        // error: 1.4 * 180 is 251.99999 and must still read 252
+        return format!("{:.0}", (v + v.abs() * 1e-9).floor());
     }
     let exp = (v.abs().log10() / 3.0).floor() as usize;
     if exp < SUFFIXES.len() {
@@ -1448,6 +1502,8 @@ mod tests {
 
     #[test]
     fn formatting() {
+        assert_eq!(fmt(1.4 * 180.0), "252");
+        assert_eq!(fmt(251.9), "251");
         assert_eq!(fmt(5.0), "5");
         assert_eq!(fmt(999.0), "999");
         assert_eq!(fmt(1234.0), "1.23K");
@@ -1826,11 +1882,37 @@ mod tests {
     #[test]
     fn early_game_pacing() {
         // The first sectors take real time and upgrades, not a few minutes of
-        // clicking; a careful player reaches Warp Jump range in about an hour.
+        // clicking; a fast, careful player reaches structures in about 15 minutes
+        // and Warp Jump range in about an hour.
         let g = simulate(0.25, 5.0, false, true);
-        assert!((5..=10).contains(&g.best_sector), "15 min should reach sector 5-10, got {}", g.best_sector);
+        assert!((6..=12).contains(&g.best_sector), "15 min should reach sector 6-12, got {}", g.best_sector);
         let g = simulate(1.0, 5.0, false, true);
         assert!((18..=40).contains(&g.best_sector), "1 hour should reach sector 18-40, got {}", g.best_sector);
+    }
+
+    #[test]
+    fn every_sector_of_a_faction_has_its_own_boss() {
+        for block in 0..8 {
+            let names: std::collections::HashSet<_> = (1..=10).map(|i| boss_name(block * 10 + i)).collect();
+            assert_eq!(names.len(), 10, "sectors {}-{}", block * 10 + 1, block * 10 + 10);
+        }
+        assert_eq!(boss_name(1), "Warlord Kharr");
+        assert_eq!(boss_name(11), "Brood Mother");
+        assert!(BOSS_NAMES.iter().flatten().all(|n| n.len() <= 16), "names must fit the HUD wave label");
+    }
+
+    #[test]
+    fn early_bosses_are_not_a_wall() {
+        // A player who only buys damage used to die at the sector 4-5 boss on
+        // every run, forever. They should now get further before defence matters.
+        let reckless = simulate(0.5, 2.5, false, false);
+        assert!(reckless.best_sector >= 7, "damage-only player stuck at sector {}", reckless.best_sector);
+        // Early income keeps pace with the bosses, so a careful but unhurried
+        // player reaches structures (sector 10) within about 20 minutes.
+        let careful = simulate(20.0 / 60.0, 2.5, false, true);
+        assert!(careful.best_sector >= STRUCTURES[0].req_sector, "20 min reached sector {}", careful.best_sector);
+        // Early waves pay more as you go deeper, not a flat floor.
+        assert!((1..10).all(|s| wave_credits(s + 1) > wave_credits(s)));
     }
 
     /// A run that has reached `sector` with money to spare.
