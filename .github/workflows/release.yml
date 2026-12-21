@@ -40,7 +40,9 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-latest
+            # Intel runner: the arm64 pool (macos-latest) repeatedly failed to
+            # pick up jobs at all; the bundle is universal either way
+            os: macos-15-intel
             bundle: scripts/bundle_macos.sh --universal --dmg
             file: dist/VoidArmada-macOS.dmg
           - name: Windows
