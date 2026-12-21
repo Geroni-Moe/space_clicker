@@ -97,4 +97,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "Void Armada $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md \
             --generate-notes
